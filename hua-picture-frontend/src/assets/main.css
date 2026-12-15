@@ -1,0 +1,42 @@
+/*
+ * 华图设计系统:「青绿画卷」
+ * 灵感来自青绿山水画:绢底、墨字、石青、石绿,印章一点红。
+ * 色彩只在有意义的地方出现:青用于操作,印泥红只属于印章与危险动作。
+ */
+:root {
+  /* 色彩 */
+  --silk: #f7f6f1; /* 绢:页面底色 */
+  --paper: #ffffff; /* 纸:卡片表面 */
+  --ink: #22303a; /* 墨:主文字 */
+  --mist: #6b7a86; /* 黛:次级文字 */
+  --line: #e4e2da; /* 线:分隔线 */
+  --azure: #2e5f8f; /* 石青:主强调 / 操作 */
+  --azure-soft: rgba(46, 95, 143, 0.08);
+  --jade: #3e8e6e; /* 石绿:成功 */
+  --ochre: #b07a4f; /* 赭石:警告 */
+  --seal: #a63b2f; /* 印泥:印章标记 / 危险动作 */
+
+  /* 字体 */
+  --font-display: 'Songti SC', 'STSong', 'SimSun', 'Noto Serif SC', serif;
+  --font-ui:
+    -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', 'Microsoft YaHei', sans-serif;
+}
+
+body {
+  margin: 0;
+  background: var(--silk);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+::selection {
+  background: rgba(46, 95, 143, 0.18);
+}
+
+/* antd 卡片:白纸上只留细线,不要浮起阴影 */
+.ant-card {
+  border-color: var(--line);
+  box-shadow: none;
+}

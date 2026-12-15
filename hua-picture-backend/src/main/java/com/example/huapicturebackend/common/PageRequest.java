@@ -1,0 +1,31 @@
+package com.example.huapicturebackend.common;
+
+import lombok.Data;
+
+/**
+ * 分页请求
+ */
+@Data
+public class PageRequest {
+
+    /**
+     * 当前页码
+     */
+    private int pageNum = 1;
+
+    /**
+     * 页面大小
+     */
+    private int pageSize = 10;
+
+    /**
+     * 排序字段
+     */
+    private String sortField;
+
+    /**
+     * 排序方向(默认升序)
+     */
+    private String sortOrder = "asc";
+
+}
