@@ -6,6 +6,7 @@ import com.example.huapicturebackend.model.dto.picture.PictureQueryRequest;
 import com.example.huapicturebackend.model.dto.picture.PictureReviewRequest;
 import com.example.huapicturebackend.model.dto.picture.PictureUploadRequest;
 import com.example.huapicturebackend.model.entity.Picture;
+import com.example.huapicturebackend.model.entity.Space;
 import com.baomidou.mybatisplus.extension.service.IService;
 import com.example.huapicturebackend.model.entity.User;
 import com.example.huapicturebackend.model.vo.PictureVO;
@@ -71,6 +72,30 @@ public interface PictureService extends IService<Picture> {
     void cleanExpiredRecyclePictures();
 
     PictureVO getPictureVO(Picture picture, HttpServletRequest request);
+
+    /**
+     * 校验当前用户是否有权查看/下载指定图片
+     * <p>
+     * 公共图库图片(picture.spaceId 为空): 登录用户即可查看;
+     * 空间图片: 以数据库中的 picture.spaceId 为准, 按所属空间校验查看权限。
+     *
+     * @param picture   图片
+     * @param loginUser 登录用户
+     * @return 图片所属空间(公共图库返回 null)
+     */
+    Space checkPictureViewPermission(Picture picture, User loginUser);
+
+    /**
+     * 服务端图片操作权限校验: 根据图片真实归属判定当前用户是否拥有指定权限
+     * <p>
+     * 公共图库图片: 仅图片本人或系统管理员可操作;
+     * 空间图片: 按真实空间成员角色权限列表判定。
+     *
+     * @param picture    图片
+     * @param loginUser  登录用户
+     * @param permission 需要的权限(如 picture:edit / picture:delete)
+     */
+    void checkPicturePermission(Picture picture, User loginUser, String permission);
 
     Page<PictureVO> getPictureVOPage(Page<Picture> picturePage, HttpServletRequest request);
 

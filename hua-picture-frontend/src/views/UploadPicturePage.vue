@@ -36,7 +36,7 @@
       <!--
         新上传:元信息表单保持单份
         这里是刻意的取舍:每张图单独填分类/标签会让批量变成负担,
-        所以表单值统一作用于本批所有图,单张差异交给 AI 旁批逐个补齐。
+        所以表单值统一作用于本批所有图。
       -->
       <template v-if="!pictureId">
         <div class="divider"></div>
@@ -119,13 +119,6 @@
           {{ running ? '上传中…' : uploadButtonText }}
         </a-button>
       </div>
-
-      <!-- 单图上传成功后的旁批(换图/空间模式) -->
-      <PictureAiSuggestion
-        v-if="uploadedPictureId"
-        :picture-id="uploadedPictureId"
-        @accepted="onSuggestionAccepted"
-      />
     </a-card>
   </div>
 </template>
@@ -143,7 +136,6 @@ import {
 import { getSpaceVoByIdUsingGet } from '@/api/spaceController'
 import { formatSize } from '@/utils/format'
 import { useLoginUserStore } from '@/stores/useLoginUserStore'
-import PictureAiSuggestion from '@/components/PictureAiSuggestion.vue'
 import UploadQueueItem from '@/components/UploadQueueItem.vue'
 import type { UploadTask } from '@/types/upload'
 
@@ -186,9 +178,6 @@ const replacingName = ref('')
 const selectedFile = ref<File>()
 const previewUrl = ref<string>()
 const uploading = ref(false)
-
-/** 单图上传成功后的图片 id(换图/空间模式),用于展示旁批 */
-const uploadedPictureId = ref<string>()
 
 // ==================== 新上传模式:队列 ====================
 
@@ -343,7 +332,7 @@ onUnmounted(() => {
 
 // ==================== 上传执行 ====================
 
-/** 上传单张图,成功则记下 pictureId 供旁批使用 */
+/** 上传单张图 */
 const uploadOne = async (task: UploadTask) => {
   task.status = 'uploading'
   task.error = undefined
@@ -362,7 +351,6 @@ const uploadOne = async (task: UploadTask) => {
       return
     }
     task.status = 'done'
-    task.pictureId = res.data.data.id as unknown as string
   } catch {
     // 网络异常已由 request 拦截器统一提示,这里只落状态
     task.status = 'error'
@@ -433,14 +421,6 @@ const handleSubmit = async () => {
   }
 }
 
-/**
- * 用户采纳了 AI 建议
- * 建议已写进后端,这里给出下一步动作的提示即可,不需要重新拉表单
- */
-const onSuggestionAccepted = () => {
-  message.success('建议已写进画作', 1.5)
-}
-
 /** 返回:换图模式固定回图片管理页;新上传回来源页面,直接打开本页时回作品页 */
 const goBack = () => {
   if (pictureId.value) {
@@ -483,7 +463,7 @@ onMounted(async () => {
 
 <style scoped>
 .upload-page {
-  max-width: 720px;
+  max-width: var(--page-form);
   margin: 0 auto;
   /* 整页只保留一个入场动画 */
   animation: upload-in 0.5s ease both;

@@ -176,6 +176,38 @@ public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space>
     }
 
     @Override
+    public Page<SpaceVO> listSpaceVOByPageForUser(SpaceQueryRequest spaceQueryRequest, long current, long size,
+                                                  Long loginUserId, List<Long> memberSpaceIds) {
+        // 构造基础查询条件(忽略 userId,强制按归属过滤)
+        QueryWrapper<Space> queryWrapper = new QueryWrapper<>();
+        Long id = spaceQueryRequest.getId();
+        String spaceName = spaceQueryRequest.getSpaceName();
+        Integer spaceLevel = spaceQueryRequest.getSpaceLevel();
+        Integer spaceType = spaceQueryRequest.getSpaceType();
+        String sortField = spaceQueryRequest.getSortField();
+        String sortOrder = spaceQueryRequest.getSortOrder();
+        queryWrapper.eq(ObjUtil.isNotEmpty(id), "id", id);
+        queryWrapper.like(StrUtil.isNotBlank(spaceName), "spaceName", spaceName);
+        queryWrapper.eq(ObjUtil.isNotEmpty(spaceLevel), "spaceLevel", spaceLevel);
+        queryWrapper.eq(ObjUtil.isNotEmpty(spaceType), "spaceType", spaceType);
+        if (StrUtil.isNotBlank(sortField)) {
+            ThrowUtils.throwIf(!ALLOWED_SORT_FIELDS.contains(sortField),
+                    ErrorCode.PARAMS_ERROR, "不支持的排序字段: " + sortField);
+            queryWrapper.orderBy(true, !"descend".equals(sortOrder), sortField);
+        }
+        // 归属限制: (userId = 当前用户) OR (id IN 已加入团队空间)
+        List<Long> memberIds = memberSpaceIds == null ? List.of() : memberSpaceIds;
+        queryWrapper.and(wrapper -> {
+            wrapper.eq("userId", loginUserId);
+            if (!memberIds.isEmpty()) {
+                wrapper.or().in("id", memberIds);
+            }
+        });
+        Page<Space> spacePage = this.page(new Page<>(current, size), queryWrapper);
+        return this.getSpaceVOPage(spacePage, null);
+    }
+
+    @Override
     public SpaceVO getSpaceVO(Space space, HttpServletRequest request) {
         // 对象转封装类
         SpaceVO spaceVO = SpaceVO.objToVo(space);
@@ -183,8 +215,7 @@ public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space>
         Long userId = space.getUserId();
         if (userId != null && userId > 0) {
             User user = userService.getById(userId);
-            UserVO userVO = userService.getUserVO(user);
-            spaceVO.setUser(userVO);
+            spaceVO.setUser(buildPublicUserVO(user));
         }
         return spaceVO;
     }
@@ -196,11 +227,11 @@ public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space>
         if (CollUtil.isEmpty(spaceList)) {
             return spaceVOPage;
         }
-        // 对象列表 => 封装对象列表
+            // 对象列表 => 封装对象列表
         List<SpaceVO> spaceVOList = spaceList.stream()
                 .map(SpaceVO::objToVo)
                 .collect(Collectors.toList());
-        // 1. 关联查询用户信息
+        // 1. 关联查询用户信息(仅返回公开展示字段,避免暴露账号、角色等敏感信息)
         Set<Long> userIdSet = spaceList.stream().map(Space::getUserId).collect(Collectors.toSet());
         Map<Long, List<User>> userIdUserListMap = userService.listByIds(userIdSet).stream()
                 .collect(Collectors.groupingBy(User::getId));
@@ -211,10 +242,25 @@ public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space>
             if (userIdUserListMap.containsKey(userId)) {
                 user = userIdUserListMap.get(userId).get(0);
             }
-            spaceVO.setUser(userService.getUserVO(user));
+            spaceVO.setUser(buildPublicUserVO(user));
         });
         spaceVOPage.setRecords(spaceVOList);
         return spaceVOPage;
+    }
+
+    /**
+     * 构造空间创建者的公开信息(只包含头像、昵称等展示字段,不包含账号、角色等)
+     */
+    private UserVO buildPublicUserVO(User user) {
+        if (user == null) {
+            return null;
+        }
+        UserVO userVO = new UserVO();
+        userVO.setId(user.getId());
+        userVO.setUserName(user.getUserName());
+        userVO.setUserAvatar(user.getUserAvatar());
+        userVO.setUserProfile(user.getUserProfile());
+        return userVO;
     }
 
     @Override

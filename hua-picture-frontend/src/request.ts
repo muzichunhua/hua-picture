@@ -2,13 +2,13 @@ import axios from 'axios'
 import { message } from 'ant-design-vue'
 import router from '@/router'
 
-// 区分开发和生产环境
-const DEV_BASE_URL = 'http://localhost:8123'
-const PROD_BASE_URL = 'http://lyingflatstudio.online'
-// http://lyingflatstudio.online/api
+// API 基础地址:
+// 前后端同域部署(宝塔 Nginx 把 /api 反代到后端),留空即走同源相对路径
+// 需要单独指定时,在 .env.production 里配置 VITE_API_BASE_URL
+const baseURL = import.meta.env.VITE_API_BASE_URL ?? ''
 
 const myAxios = axios.create({
-  baseURL: DEV_BASE_URL,
+  baseURL,
   timeout: 10000,
   withCredentials: true,
 })
@@ -36,6 +36,12 @@ myAxios.interceptors.response.use(
         // 携带当前路径,登录成功后可以跳回来
         router.push(`/user/login?redirect=${encodeURIComponent(window.location.pathname)}`)
       }
+    } else if (data.code === 42900) {
+      // 搜索被限流:节流提示,避免连续点击刷出一排 toast
+      message.warning({
+        content: data.message || '搜索太频繁,请稍后再试',
+        key: 'rate-limit',
+      })
     }
     return response
   },

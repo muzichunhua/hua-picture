@@ -171,7 +171,7 @@ const doDelete = async (id?: number) => {
 
 <style scoped>
 .space-manage-page {
-  max-width: 1200px;
+  max-width: var(--page-wide);
   margin: 0 auto;
 }
 

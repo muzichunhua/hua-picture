@@ -43,7 +43,7 @@
         </section>
       </div>
     </a-card>
-    <div class="footer">李华</div>
+    <div class="footer">拾芳 · 画境</div>
     <!-- 底部远山,横贯整页 -->
     <div class="watermark" aria-hidden="true">
       <BrandMountains />

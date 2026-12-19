@@ -149,7 +149,7 @@ const handleSubmit = async () => {
 
 <style scoped>
 .add-space-page {
-  max-width: 720px;
+  max-width: var(--page-form);
   margin: 0 auto;
 }
 

@@ -1,13 +1,14 @@
 package com.example.huapicturebackend.manager.auth;
 
-import com.example.huapicturebackend.model.entity.Picture;
-import com.example.huapicturebackend.model.entity.Space;
-import com.example.huapicturebackend.model.entity.SpaceUser;
 import lombok.Data;
 
 /**
  * SpaceUserAuthContext
  * 表示用户在特定空间内的授权上下文,包括关联的图片、空间和用户信息
+ * <p>
+ * 安全约束: 该对象只允许包含从请求中解析出的资源标识(数字 id)和布尔标记,
+ * 严禁包含实体对象(picture/space/spaceUser)等可被客户端伪造的字段,
+ * 否则攻击者可在请求体里塞入 spaceUser.spaceRole=admin 绕过鉴权。
  */
 @Data
 public class SpaceUserAuthContext {
@@ -33,17 +34,7 @@ public class SpaceUserAuthContext {
     private Long spaceUserId;
 
     /**
-     * 图片信息
+     * 是否属于公开图库上传(无 spaceId 的图片上传)
      */
-    private Picture picture;
-
-    /**
-     * 空间信息
-     */
-    private Space space;
-
-    /**
-     * 空间用户信息
-     */
-    private SpaceUser spaceUser;
+    private boolean publicGalleryUpload;
 }

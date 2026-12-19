@@ -1,6 +1,9 @@
 package com.example.huapicturebackend.controller;
 
 import cn.hutool.core.bean.BeanUtil;
+import cn.hutool.core.util.StrUtil;
+import cn.hutool.extra.servlet.JakartaServletUtil;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.example.huapicturebackend.annotation.AuthCheck;
 import com.example.huapicturebackend.common.BaseResponse;
@@ -12,8 +15,11 @@ import com.example.huapicturebackend.exception.ErrorCode;
 import com.example.huapicturebackend.exception.ThrowUtils;
 import com.example.huapicturebackend.model.dto.user.*;
 import com.example.huapicturebackend.model.entity.User;
+import com.example.huapicturebackend.model.vo.CaptchaVO;
 import com.example.huapicturebackend.model.vo.LoginUserVO;
 import com.example.huapicturebackend.model.vo.UserVO;
+import com.example.huapicturebackend.service.CaptchaService;
+import com.example.huapicturebackend.service.EmailCodeService;
 import com.example.huapicturebackend.service.UserService;
 import org.springframework.web.bind.annotation.*;
 
@@ -28,16 +34,52 @@ public class UserController {
     @Resource
     private UserService userService;
 
+    @Resource
+    private CaptchaService captchaService;
+
+    @Resource
+    private EmailCodeService emailCodeService;
+
+    /**
+     * 获取图形验证码(注册用)
+     */
+    @GetMapping("/captcha")
+    public BaseResponse<CaptchaVO> getCaptcha() {
+        return ResultUtils.success(captchaService.getCaptcha());
+    }
+
+    /**
+     * 发送邮箱验证码(注册主通道)
+     * <p>内置防刷:图形验证码(人机验证) + 60 秒冷却 + 每日上限
+     */
+    @PostMapping("/email/code")
+    public BaseResponse<Boolean> sendEmailCode(@RequestBody SendEmailCodeRequest sendEmailCodeRequest,
+                                               HttpServletRequest request) {
+        ThrowUtils.throwIf(sendEmailCodeRequest == null, ErrorCode.PARAMS_ERROR);
+        String email = sendEmailCodeRequest.getEmail();
+        // 不在发送阶段提示"邮箱已注册",避免匿名用户借此枚举已注册邮箱;
+        // 已注册邮箱的拦截放在注册接口的验证码校验之后。
+        String userIp = JakartaServletUtil.getClientIP(request);
+        emailCodeService.sendEmailCode(email, sendEmailCodeRequest.getCaptchaId(),
+                sendEmailCodeRequest.getCaptchaCode(), userIp);
+        return ResultUtils.success(true);
+    }
+
     /**
      * 注册
      */
     @PostMapping("/register")
-       public BaseResponse<Long> userRegister(@RequestBody UserRegisterRequest userRegisterRequest) {
+       public BaseResponse<Long> userRegister(@RequestBody UserRegisterRequest userRegisterRequest,
+                                              HttpServletRequest request) {
         ThrowUtils.throwIf(userRegisterRequest==null, ErrorCode.PARAMS_ERROR);
         String userAccount = userRegisterRequest.getUserAccount();
         String userPassword = userRegisterRequest.getUserPassword();
         String checkPassword = userRegisterRequest.getCheckPassword();
-        long result = userService.userRegister(userAccount, userPassword, checkPassword);
+        String email = userRegisterRequest.getEmail();
+        String code = userRegisterRequest.getCode();
+        String userIp = JakartaServletUtil.getClientIP(request);
+        long result = userService.userRegister(userAccount, userPassword, checkPassword,
+                email, code, userIp);
         return ResultUtils.success(result);
 
     }
@@ -49,9 +91,9 @@ public class UserController {
         ThrowUtils.throwIf(userLoginRequest==null, ErrorCode.PARAMS_ERROR);
         String userAccount = userLoginRequest.getUserAccount();
         String userPassword = userLoginRequest.getUserPassword();
-        LoginUserVO loginUserVO = userService.userLogin(userAccount, userPassword, request);
+        LoginUserVO loginUserVO = userService.userLogin(userAccount, userPassword,
+                userLoginRequest.getCaptchaId(), userLoginRequest.getCaptchaCode(), request);
         return ResultUtils.success(loginUserVO);
-
     }
     /**
      * 获取登录用户
@@ -93,21 +135,25 @@ public class UserController {
      */
     @GetMapping("/get")
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
-    public BaseResponse<User> getUserById( long id) {
+    public BaseResponse<User> getUserById(@RequestParam("id") long id) {
         ThrowUtils.throwIf(id<=0, ErrorCode.PARAMS_ERROR);
         User user = userService.getById(id);
         ThrowUtils.throwIf(user==null, ErrorCode.NOT_FOUND_ERROR);
         return ResultUtils.success(user);
     }
     /**
-     * 根据id获取包装类
-     *
+     * 根据id获取包装类(必须登录,不对外匿名开放)
+     * <p>
+     * 仅返回公开展示字段,不暴露账号、角色、手机号、邮箱等敏感信息。
      */
     @GetMapping("/get/vo")
-    public BaseResponse<UserVO> getUserVOById(long id) {
-        BaseResponse<User> userResponse = getUserById(id);
-        User user = userResponse.getData();
-        return ResultUtils.success(userService.getUserVO(user));
+    public BaseResponse<UserVO> getUserVOById(@RequestParam("id") long id, HttpServletRequest request) {
+        // 要求登录: 匿名请求直接返回未登录,避免枚举站内用户账号与角色
+        userService.getLoginUser(request);
+        ThrowUtils.throwIf(id <= 0, ErrorCode.PARAMS_ERROR);
+        User user = userService.getById(id);
+        ThrowUtils.throwIf(user == null, ErrorCode.NOT_FOUND_ERROR);
+        return ResultUtils.success(userService.getPublicUserVO(user));
     }
 
     /**
@@ -116,7 +162,7 @@ public class UserController {
     @PostMapping("/delete")
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
     public BaseResponse<Boolean> userDelete(@RequestBody DeleteRequest deleteRequest, HttpServletRequest request) {
-        if (deleteRequest==null || deleteRequest.getId()<=0) {
+        if (deleteRequest==null || deleteRequest.getId()==null || deleteRequest.getId()<=0) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);
         }
         long id = deleteRequest.getId();
@@ -140,7 +186,7 @@ public class UserController {
      */
     @PostMapping("/update")
     public BaseResponse<Boolean> userUpdate(@RequestBody UserUpdateRequest userUpdateRequest, HttpServletRequest request) {
-        if (userUpdateRequest==null || userUpdateRequest.getId()<=0) {
+        if (userUpdateRequest==null || userUpdateRequest.getId()==null || userUpdateRequest.getId()<=0) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);
         }
         User loginUser = userService.getLoginUser(request);

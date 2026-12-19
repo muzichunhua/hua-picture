@@ -11,6 +11,8 @@ import com.example.huapicturebackend.model.vo.SpaceVO;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import java.util.List;
+
 /**
 * @author TR
 * @description 针对表【space(空间)】的数据库操作Service
@@ -43,6 +45,19 @@ public interface SpaceService extends IService<Space> {
      * @return 包装类
      */
     SpaceVO getSpaceVO(Space space, HttpServletRequest request);
+
+    /**
+     * 分页查询当前用户可见的空间:自己创建的空间 + 自己加入的团队空间
+     *
+     * @param spaceQueryRequest 查询条件(会忽略其中的 userId 字段)
+     * @param current           页码
+     * @param size              每页大小
+     * @param loginUserId       当前登录用户 id
+     * @param memberSpaceIds    当前用户加入的团队空间 id 列表
+     * @return 空间分页封装
+     */
+    Page<SpaceVO> listSpaceVOByPageForUser(SpaceQueryRequest spaceQueryRequest, long current, long size,
+                                           Long loginUserId, List<Long> memberSpaceIds);
 
     /**
      * 获取空间包装类(分页)

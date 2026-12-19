@@ -5,8 +5,11 @@ import cn.dev33.satoken.exception.NotPermissionException;
 import com.example.huapicturebackend.common.ResultUtils;
 import lombok.extern.slf4j.Slf4j;
 import com.example.huapicturebackend.common.BaseResponse;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 @RestControllerAdvice
 @Slf4j
@@ -22,6 +25,20 @@ public class GlobalExceptionHandler {
         // 不打堆栈,只记一行,避免前端轮询未登录接口时把日志刷爆
         log.warn("BusinessException: code={}, message={}", e.getCode(), e.getMessage());
         return ResultUtils.fail(e.getCode(), e.getMessage());
+    }
+
+    /**
+     * 请求参数缺失/类型不匹配/请求体不可解析: 属于客户端参数错误,返回 40000 而不是 50000
+     */
+    @ExceptionHandler({
+            MissingServletRequestParameterException.class,
+            MethodArgumentTypeMismatchException.class,
+            HttpMessageNotReadableException.class,
+            IllegalArgumentException.class
+    })
+    public BaseResponse<?> handleBadRequestException(Exception e) {
+        log.warn("BadRequest: {}", e.getMessage());
+        return ResultUtils.fail(ErrorCode.PARAMS_ERROR.getCode(), ErrorCode.PARAMS_ERROR.getMessage());
     }
 
     /**

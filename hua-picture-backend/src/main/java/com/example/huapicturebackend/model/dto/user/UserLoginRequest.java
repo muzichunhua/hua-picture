@@ -21,5 +21,13 @@ public class UserLoginRequest implements Serializable {
      * 用户密码
      */
     private String userPassword;
+    /**
+     * 图形验证码 id(连续登录失败达到阈值后必填)
+     */
+    private String captchaId;
+    /**
+     * 图形验证码(连续登录失败达到阈值后必填)
+     */
+    private String captchaCode;
 
 }

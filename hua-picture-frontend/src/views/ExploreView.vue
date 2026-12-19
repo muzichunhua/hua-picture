@@ -9,7 +9,7 @@
     <a-card class="filter-card">
       <a-input-search
         v-model:value="searchText"
-        placeholder="搜索名称或简介"
+        placeholder="搜索名称、简介、分类或发布者"
         enter-button="搜索"
         size="large"
         class="search-input"
@@ -67,9 +67,9 @@
     <div v-if="loading" class="explore-loading">
       <a-spin size="large" />
     </div>
-    <div v-else-if="dataList.length" class="pic-grid">
+    <PictureGrid v-else-if="dataList.length">
       <PictureCard v-for="pic in dataList" :key="pic.id" :picture="pic" />
-    </div>
+    </PictureGrid>
     <div v-else class="empty">
       <div class="empty-mark"><PictureOutlined /></div>
       <h2 class="empty-title">这里还是一片空白</h2>
@@ -97,6 +97,7 @@ import {
   listPictureVoByPageWithCacheUsingPost,
 } from '@/api/pictureController'
 import PictureCard from '@/components/PictureCard.vue'
+import PictureGrid from '@/components/PictureGrid.vue'
 
 const dataList = ref<API.PictureVO[]>([])
 const total = ref(0)
@@ -124,7 +125,8 @@ const loadData = async () => {
     if (res.data.code === 0 && res.data.data) {
       dataList.value = res.data.data.records ?? []
       total.value = res.data.data.total ?? 0
-    } else {
+    } else if (res.data.code !== 42900) {
+      // 42900 是搜索被限流,拦截器已统一提示,这里不再重复弹窗
       message.error(res.data.message || '加载图片失败')
     }
   } catch {
@@ -134,7 +136,7 @@ const loadData = async () => {
   }
 }
 
-/** 搜索:搜索词同时匹配名称与简介(后端负责) */
+/** 搜索:搜索词综合匹配名称、简介、分类与发布者(后端负责) */
 const doSearch = () => {
   searchParams.searchText = searchText.value.trim() || undefined
   searchParams.pageNum = 1
@@ -179,7 +181,7 @@ onMounted(async () => {
 
 <style scoped>
 .explore {
-  max-width: 1120px;
+  max-width: var(--page-wide);
   margin: 0 auto;
   /* 整页只保留一个入场动画 */
   animation: explore-in 0.5s ease both;
@@ -208,10 +210,11 @@ onMounted(async () => {
   margin-bottom: 24px;
 }
 
+/* 搜索框:居中单行,占满卡片可用宽度 */
 .search-input {
-  max-width: 480px;
-  margin: 0 auto 20px;
   display: block;
+  max-width: 560px;
+  margin: 0 auto 20px;
 }
 
 .search-input :deep(.ant-input-search-button) {
@@ -267,12 +270,6 @@ onMounted(async () => {
   border-color: var(--azure);
   color: var(--azure);
   background: var(--azure-soft);
-}
-
-/* 画卷瀑布流:列宽自适应,最多四列 */
-.pic-grid {
-  columns: 240px 4;
-  column-gap: 16px;
 }
 
 .explore-loading {

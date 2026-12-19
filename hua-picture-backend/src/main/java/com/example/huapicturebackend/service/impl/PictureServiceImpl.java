@@ -12,6 +12,8 @@ import com.example.huapicturebackend.exception.BusinessException;
 import com.example.huapicturebackend.exception.ErrorCode;
 import com.example.huapicturebackend.exception.ThrowUtils;
 import com.example.huapicturebackend.manager.FileManager;
+import com.example.huapicturebackend.manager.auth.SpaceUserAuthManager;
+import com.example.huapicturebackend.manager.auth.model.SpaceUserPermissionConstant;
 import com.example.huapicturebackend.mapper.PictureMapper;
 import com.example.huapicturebackend.model.dto.picture.PictureQueryRequest;
 import com.example.huapicturebackend.model.dto.picture.PictureReviewRequest;
@@ -24,7 +26,6 @@ import com.example.huapicturebackend.model.enums.PictureReviewStatusEnum;
 import com.example.huapicturebackend.model.vo.PictureVO;
 import com.example.huapicturebackend.model.vo.UserVO;
 import com.example.huapicturebackend.service.PictureService;
-import com.example.huapicturebackend.service.PictureAiService;
 import com.example.huapicturebackend.service.SpaceService;
 import com.example.huapicturebackend.service.UserService;
 import lombok.extern.slf4j.Slf4j;
@@ -71,40 +72,32 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
     private SpaceService spaceService;
 
     @Resource
-    private TransactionTemplate transactionTemplate;
+    private SpaceUserAuthManager spaceUserAuthManager;
 
     @Resource
-    private PictureAiService pictureAiService;
+    private TransactionTemplate transactionTemplate;
 
     @Override
     public PictureVO uploadPicture(MultipartFile multipartFile, PictureUploadRequest pictureUploadRequest, User loginUser) {
         ThrowUtils.throwIf(loginUser == null, ErrorCode.NO_AUTH_ERROR);
-        // 校验空间是否存在(权限校验已由 @SaSpaceCheckPermission 注解完成)
+        // 校验空间是否存在(权限校验已由 Controller 层服务端查库完成)
         Long spaceId = null;
         if (pictureUploadRequest != null) {
             spaceId = pictureUploadRequest.getSpaceId();
-        }
-        if (spaceId != null) {
-            Space space = spaceService.getById(spaceId);
-            ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
-            // 校验额度
-            if (space.getTotalCount() >= space.getMaxCount()) {
-                throw new BusinessException(ErrorCode.OPERATION_ERROR, "空间条数不足");
-            }
-            if (space.getTotalSize() >= space.getMaxSize()) {
-                throw new BusinessException(ErrorCode.OPERATION_ERROR, "空间大小不足");
-            }
         }
         // 用于判断是新增还是更新图片
         Long pictureId = null;
         if (pictureUploadRequest != null) {
             pictureId = pictureUploadRequest.getId();
         }
-        // 如果是更新图片,需要校验图片是否存在(旧图信息留到换图成功后清理 COS 用)
+        // 如果是更新图片,先校验图片存在性与操作权限(换图本质是编辑已有图片),
+        // 权限校验要先于空间校验,避免越权者通过返回信息探测空间是否存在
         Picture oldPicture = null;
         if (pictureId != null) {
             oldPicture = this.getById(pictureId);
             ThrowUtils.throwIf(oldPicture == null, ErrorCode.NOT_FOUND_ERROR, "图片不存在");
+            // 必须对原图有 picture:edit 权限(公共图库仅本人/管理员;空间图片按成员角色)
+            this.checkPicturePermission(oldPicture, loginUser, SpaceUserPermissionConstant.PICTURE_EDIT);
             // 校验空间是否一致
             // 没传 spaceId,则复用原有图片的 spaceId(这样也兼容了公共图库)
             if (spaceId == null) {
@@ -115,6 +108,24 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
                 // 传了 spaceId,必须和原图片的空间 id 一致
                 if (ObjUtil.notEqual(spaceId, oldPicture.getSpaceId())) {
                     throw new BusinessException(ErrorCode.PARAMS_ERROR, "空间 id 不一致");
+                }
+            }
+        }
+        if (spaceId != null) {
+            Space space = spaceService.getById(spaceId);
+            ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
+            // 空间上传/换图要求拥有 picture:upload 权限
+            List<String> permissionList = spaceUserAuthManager.getPermissionList(space, loginUser);
+            if (!permissionList.contains(SpaceUserPermissionConstant.PICTURE_UPLOAD)) {
+                throw new BusinessException(ErrorCode.NO_AUTH_ERROR, "无权向该空间上传图片");
+            }
+            // 仅新增到空间时校验额度;换图沿用原图额度,不重复占用
+            if (pictureId == null) {
+                if (space.getTotalCount() >= space.getMaxCount()) {
+                    throw new BusinessException(ErrorCode.OPERATION_ERROR, "空间条数不足");
+                }
+                if (space.getTotalSize() >= space.getMaxSize()) {
+                    throw new BusinessException(ErrorCode.OPERATION_ERROR, "空间大小不足");
                 }
             }
         }
@@ -196,23 +207,7 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         if (pictureId != null && oldPicture != null) {
             fileManager.deletePictureObject(oldPicture.getUrl());
         }
-        // 触发 AI 打标(异步,失败绝不影响上传结果)
-        triggerAiTagging(picture.getId());
         return PictureVO.objToVo(picture);
-    }
-
-    /**
-     * 触发 AI 打标
-     * <p>
-     * 刻意用一个独立的私有方法 + try-catch 包住:AI 是增强能力,
-     * 任何一个环节出错(配置缺失、服务不可用、额度耗尽)都不能让上传失败。
-     */
-    private void triggerAiTagging(Long pictureId) {
-        try {
-            pictureAiService.submitTagTask(pictureId);
-        } catch (Exception e) {
-            log.warn("提交 AI 打标任务失败,不影响上传结果, pictureId={}", pictureId, e);
-        }
     }
 
     /**
@@ -231,10 +226,31 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         // 判断是否存在
         Picture oldPicture = this.getById(pictureId);
         ThrowUtils.throwIf(oldPicture == null, ErrorCode.NOT_FOUND_ERROR);
-        // 权限校验已由 @SaSpaceCheckPermission 注解完成
+        // 服务端权限校验: 公共图库仅本人或管理员可删除,空间图片按真实空间成员角色
+        // (不再依赖 @SaSpaceCheckPermission 注解,防止请求体上下文污染)
+        this.checkPictureDeletePermission(oldPicture, loginUser);
         // 逻辑删除,进入回收站(额度继续占用,恢复时无需重新校验)
         boolean result = this.removeById(pictureId);
         ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR);
+    }
+
+    /**
+     * 校验当前用户是否有权删除指定图片
+     */
+    private void checkPictureDeletePermission(Picture picture, User loginUser) {
+        Long spaceId = picture.getSpaceId();
+        if (spaceId == null) {
+            if (!picture.getUserId().equals(loginUser.getId()) && !userService.isAdmin(loginUser)) {
+                throw new BusinessException(ErrorCode.NO_AUTH_ERROR, "无权操作该图片");
+            }
+            return;
+        }
+        Space space = spaceService.getById(spaceId);
+        ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
+        List<String> permissionList = spaceUserAuthManager.getPermissionList(space, loginUser);
+        if (!permissionList.contains(SpaceUserPermissionConstant.PICTURE_DELETE)) {
+            throw new BusinessException(ErrorCode.NO_AUTH_ERROR, "无权操作该空间图片");
+        }
     }
 
     /**
@@ -357,15 +373,53 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
     }
 
     @Override
+    public void checkPicturePermission(Picture picture, User loginUser, String permission) {
+        ThrowUtils.throwIf(picture == null, ErrorCode.NOT_FOUND_ERROR);
+        ThrowUtils.throwIf(loginUser == null, ErrorCode.NO_AUTH_ERROR);
+        Long spaceId = picture.getSpaceId();
+        Space space = spaceId == null ? null : spaceService.getById(spaceId);
+        if (spaceId != null && space == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND_ERROR, "空间不存在");
+        }
+        if (spaceId == null) {
+            // 公共图库: 仅图片本人或系统管理员可操作
+            if (!picture.getUserId().equals(loginUser.getId()) && !userService.isAdmin(loginUser)) {
+                throw new BusinessException(ErrorCode.NO_AUTH_ERROR, "无权操作该图片");
+            }
+            return;
+        }
+        // 空间图片: 按真实空间权限列表判定
+        List<String> permissionList = spaceUserAuthManager.getPermissionList(space, loginUser);
+        if (!permissionList.contains(permission)) {
+            throw new BusinessException(ErrorCode.NO_AUTH_ERROR, "无权操作该空间图片");
+        }
+    }
+
+    @Override
+    public Space checkPictureViewPermission(Picture picture, User loginUser) {
+        ThrowUtils.throwIf(picture == null, ErrorCode.NOT_FOUND_ERROR);
+        ThrowUtils.throwIf(loginUser == null, ErrorCode.NO_AUTH_ERROR);
+        // 以数据库中的 picture.spaceId 为准,防止前端伪造空间归属
+        Long spaceId = picture.getSpaceId();
+        if (spaceId == null) {
+            // 公共图库图片: 登录用户即可查看
+            return null;
+        }
+        Space space = spaceService.getById(spaceId);
+        ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
+        spaceUserAuthManager.checkSpaceViewPermission(space, loginUser);
+        return space;
+    }
+
+    @Override
     public PictureVO getPictureVO(Picture picture, HttpServletRequest request) {
         // 对象转封装类
         PictureVO pictureVO = PictureVO.objToVo(picture);
-        // 关联查询用户信息
+        // 关联查询用户信息(仅返回公开展示字段)
         Long userId = picture.getUserId();
         if (userId != null && userId > 0) {
             User user = userService.getById(userId);
-            UserVO userVO = userService.getUserVO(user);
-            pictureVO.setUser(userVO);
+            pictureVO.setUser(buildPublicUserVO(user));
         }
         return pictureVO;
     }
@@ -384,7 +438,7 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         List<PictureVO> pictureVOList = pictureList.stream()
                 .map(PictureVO::objToVo)
                 .collect(Collectors.toList());
-        // 1. 关联查询用户信息
+        // 1. 关联查询用户信息(仅返回公开展示字段,避免暴露账号、角色等敏感信息)
         Set<Long> userIdSet = pictureList.stream()
                 .map(Picture::getUserId)
                 .collect(Collectors.toSet());
@@ -397,10 +451,25 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
             if (userIdUserListMap.containsKey(userId)) {
                 user = userIdUserListMap.get(userId).get(0);
             }
-            pictureVO.setUser(userService.getUserVO(user));
+            pictureVO.setUser(buildPublicUserVO(user));
         });
         pictureVOPage.setRecords(pictureVOList);
         return pictureVOPage;
+    }
+
+    /**
+     * 构造图片作者的公开信息(只包含头像、昵称等展示字段,不包含账号、角色等)
+     */
+    private UserVO buildPublicUserVO(User user) {
+        if (user == null) {
+            return null;
+        }
+        UserVO userVO = new UserVO();
+        userVO.setId(user.getId());
+        userVO.setUserName(user.getUserName());
+        userVO.setUserAvatar(user.getUserAvatar());
+        userVO.setUserProfile(user.getUserProfile());
+        return userVO;
     }
 
     @Override
@@ -446,12 +515,53 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         String reviewMessage = pictureQueryRequest.getReviewMessage();
         Long reviewerId = pictureQueryRequest.getReviewerId();
 
-        // 多字段模糊搜索
+        // 综合搜索:搜索词同时匹配名称、简介、分类与发布者
         if (StrUtil.isNotBlank(searchText)) {
-            queryWrapper.and(qw -> qw.like("name", searchText)
-                    .or()
-                    .like("introduction", searchText)
-            );
+            String keyword = searchText.trim();
+            // 发布者匹配:先在 user 表里按昵称/账号捞出用户 id
+            // 上限 200 个,避免模糊词匹配到海量用户后拼出超长 in 列表
+            List<Long> matchedUserIds = userService.list(new QueryWrapper<User>()
+                            .select("id")
+                            .and(qw -> qw.like("userName", escapeLike(keyword)).or().like("userAccount", escapeLike(keyword)))
+                            .last("limit 200"))
+                    .stream()
+                    .map(User::getId)
+                    .collect(Collectors.toList());
+            // ngram 全文索引按 2-gram 切词,单字无法命中,退回 LIKE
+            String booleanKeyword = toBooleanKeyword(keyword);
+            boolean useFullText = booleanKeyword != null;
+            queryWrapper.and(qw -> {
+                if (useFullText) {
+                    if (CollUtil.isEmpty(matchedUserIds)) {
+                        // MATCH ... AGAINST 走倒排索引,不再全表扫描
+                        // 列顺序必须与 ft_picture_search 索引一致
+                        qw.apply("MATCH(name, introduction, category) AGAINST ({0} IN BOOLEAN MODE)",
+                                booleanKeyword);
+                    } else {
+                        // 全文命中 与 发布者命中 用 UNION 子查询合并成 id 集合。
+                        // 直接写成 MATCH(...) OR userId IN (...) 时 MySQL 会放弃全文索引
+                        // (实测回退到 idx_reviewStatus 做过滤);
+                        // 外层再套一层派生表,避免 IN 子查询被优化成逐行相关子查询。
+                        String userIdList = matchedUserIds.stream()
+                                .map(String::valueOf)
+                                .collect(Collectors.joining(","));
+                        qw.apply("id IN (SELECT id FROM ("
+                                        + "SELECT id FROM picture WHERE isDelete = 0 AND MATCH(name, introduction, category) AGAINST ({0} IN BOOLEAN MODE)"
+                                        + " UNION SELECT id FROM picture WHERE isDelete = 0 AND userId IN (" + userIdList + ")) t)",
+                                booleanKeyword);
+                    }
+                } else {
+                    String likeKeyword = escapeLike(keyword);
+                    qw.like("name", likeKeyword)
+                            .or()
+                            .like("introduction", likeKeyword)
+                            .or()
+                            .like("category", likeKeyword);
+                    if (CollUtil.isNotEmpty(matchedUserIds)) {
+                        qw.or().in("userId", matchedUserIds);
+                    }
+                }
+            });
         }
         queryWrapper.eq(ObjUtil.isNotEmpty(id), "id", id);
         queryWrapper.eq(ObjUtil.isNotEmpty(userId), "userId", userId);
@@ -484,6 +594,37 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
             queryWrapper.orderBy(true, !"descend".equals(sortOrder), sortField);
         }
         return queryWrapper;
+    }
+
+    /**
+     * 转义 LIKE 通配符,避免用户输入的 % 、_ 被当作通配符导致误匹配。
+     * 反斜杠需最先替换(MySQL 默认以 \ 作为 LIKE 转义符)。
+     */
+    private static String escapeLike(String text) {
+        return text.replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_");
+    }
+
+    /**
+     * 把用户输入转成 BOOLEAN MODE 的安全表达式。
+     * <p>
+     * BOOLEAN MODE 下 + - > < ( ) ~ * " @ 都有特殊含义,直接拼接会改变语义甚至报错,
+     * 这里先全部剥离,只保留文字与空白;再用双引号包裹成短语,保证多词按顺序匹配。
+     * <p>
+     * 返回 null 表示无法使用全文索引(如只有一个字),调用方应退回 LIKE:
+     * ngram_token_size 默认为 2,单字无法切成 token。
+     *
+     * @param keyword 已 trim 的原始搜索词
+     * @return 可直接放入 AGAINST 的表达式,或 null
+     */
+    private static String toBooleanKeyword(String keyword) {
+        String cleaned = keyword.replaceAll("[+\\-><()~*\"@]", " ").replaceAll("\\s+", " ").trim();
+        if (cleaned.isEmpty() || cleaned.codePointCount(0, cleaned.length()) < 2) {
+            return null;
+        }
+        // 双引号短语匹配:避免 ngram 把词切散后产生大量无关命中
+        return "\"" + cleaned + "\"";
     }
 
     @Override

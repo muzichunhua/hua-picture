@@ -3,6 +3,8 @@ package com.example.huapicturebackend.manager.auth;
 import cn.hutool.core.io.resource.ResourceUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.json.JSONUtil;
+import com.example.huapicturebackend.exception.BusinessException;
+import com.example.huapicturebackend.exception.ErrorCode;
 import com.example.huapicturebackend.manager.auth.model.SpaceUserAuthConfig;
 import com.example.huapicturebackend.manager.auth.model.SpaceUserPermissionConstant;
 import com.example.huapicturebackend.manager.auth.model.SpaceUserRole;
@@ -13,9 +15,9 @@ import com.example.huapicturebackend.model.enums.SpaceRoleEnum;
 import com.example.huapicturebackend.model.enums.SpaceTypeEnum;
 import com.example.huapicturebackend.service.SpaceUserService;
 import com.example.huapicturebackend.service.UserService;
+import jakarta.annotation.Resource;
 import org.springframework.stereotype.Component;
 
-import jakarta.annotation.Resource;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -106,5 +108,55 @@ public class SpaceUserAuthManager {
                 }
         }
         return new ArrayList<>();
+    }
+
+    /**
+     * 获取用户加入的团队空间 id 列表
+     */
+    public List<Long> getMemberSpaceIds(Long userId) {
+        if (userId == null) {
+            return Collections.emptyList();
+        }
+        return spaceUserService.lambdaQuery()
+                .eq(SpaceUser::getUserId, userId)
+                .select(SpaceUser::getSpaceId)
+                .list()
+                .stream()
+                .map(SpaceUser::getSpaceId)
+                .distinct()
+                .toList();
+    }
+
+    /**
+     * 校验当前用户是否可访问(查看)指定空间
+     * 规则: 系统管理员 / 私有空间本人 / 团队空间成员
+     *
+     * @param space     空间
+     * @param loginUser 当前登录用户
+     */
+    public void checkSpaceViewPermission(Space space, User loginUser) {
+        if (space == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND_ERROR, "空间不存在");
+        }
+        if (loginUser == null) {
+            throw new BusinessException(ErrorCode.NO_AUTH_ERROR);
+        }
+        if (userService.isAdmin(loginUser)) {
+            return;
+        }
+        if (SpaceTypeEnum.PRIVATE.getValue() == space.getSpaceType()) {
+            if (!space.getUserId().equals(loginUser.getId())) {
+                throw new BusinessException(ErrorCode.NO_AUTH_ERROR, "无权访问该私有空间");
+            }
+            return;
+        }
+        // 团队空间:必须是空间成员
+        SpaceUser spaceUser = spaceUserService.lambdaQuery()
+                .eq(SpaceUser::getSpaceId, space.getId())
+                .eq(SpaceUser::getUserId, loginUser.getId())
+                .one();
+        if (spaceUser == null) {
+            throw new BusinessException(ErrorCode.NO_AUTH_ERROR, "无权访问该团队空间");
+        }
     }
 }

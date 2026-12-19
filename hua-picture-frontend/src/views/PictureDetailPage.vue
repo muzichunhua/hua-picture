@@ -249,7 +249,7 @@ onMounted(loadData)
 
 <style scoped>
 .detail {
-  max-width: 1120px;
+  max-width: var(--page-wide);
   margin: 0 auto;
 }
 

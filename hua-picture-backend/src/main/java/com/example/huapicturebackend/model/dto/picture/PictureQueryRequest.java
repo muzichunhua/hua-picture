@@ -62,7 +62,7 @@ public class PictureQueryRequest extends PageRequest implements Serializable {
     private String picFormat;
 
     /**
-     * 搜索词（同时搜名称、简介等）
+     * 搜索词（综合匹配名称、简介、分类与发布者）
      */
     private String searchText;
 

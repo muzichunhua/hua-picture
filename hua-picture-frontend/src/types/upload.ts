@@ -14,8 +14,6 @@ export interface UploadTask {
   /** 本地预览地址(objectURL),任务移除时要 revoke */
   previewUrl: string
   status: UploadStatus
-  /** 上传成功后的图片 id(雪花 Long,按字符串保存) */
-  pictureId?: string
   /** 失败原因,直接展示给用户 */
   error?: string
 }

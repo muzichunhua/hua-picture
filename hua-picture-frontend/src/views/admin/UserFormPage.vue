@@ -185,7 +185,7 @@ onMounted(loadData)
 
 <style scoped>
 .user-form-page {
-  max-width: 640px;
+  max-width: var(--page-narrow);
   margin: 0 auto;
   /* 整页只保留一个入场动画 */
   animation: form-in 0.5s ease both;

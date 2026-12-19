@@ -1,13 +1,26 @@
+-- ============================================================
+-- 华图图库 全量建表脚本(一次执行即可建出完整结构)
+-- 适用:MySQL 8.0(需支持 ngram 全文解析器,MySQL 5.7+ 均自带)
+-- 用法:先在本机执行本脚本验证,再导出/同步到远程生产库
+-- 注意:脚本可重复执行(IF NOT EXISTS),但不会修改已存在的旧表结构
+-- ============================================================
+
 # 创建数据库
-create database if not exists hua_picture;
+create database if not exists hua_picture
+    default character set utf8mb4
+    collate utf8mb4_unicode_ci;
 # 切换到数据库
 use hua_picture;
 
+-- ============================================================
 -- 用户表
-create table if not exists user
+-- ============================================================
+create table if not exists `user`
 (
     id            bigint auto_increment comment 'id' primary key,
     userAccount   varchar(256)                    not null comment '账号',
+    phone         varchar(16)                     null comment '手机号',
+    email         varchar(128)                    null comment '邮箱',
     userPassword  varchar(512)                    not null comment '密码',
     userName      varchar(256)                    null comment '用户昵称',
     userAvatar    varchar(1024)                   null comment '用户头像',
@@ -18,10 +31,16 @@ create table if not exists user
     updateTime    datetime     default CURRENT_TIMESTAMP not null on update CURRENT_TIMESTAMP comment '更新时间',
     isDelete      tinyint      default 0          not null comment '是否删除',
     UNIQUE KEY uk_userAccount (userAccount),
-    INDEX idx_userName (userName)
+    UNIQUE KEY uk_phone (phone),
+    UNIQUE KEY uk_email (email),
+    INDEX idx_userName (userName),
+    -- 用户搜索(名称/账号)走倒排索引,与 PictureServiceImpl 中搜索发布者的 MATCH 列顺序一致
+    FULLTEXT INDEX ft_user_search (userName, userAccount) WITH PARSER ngram
 ) comment '用户' collate = utf8mb4_unicode_ci;
 
+-- ============================================================
 -- 图片表
+-- ============================================================
 create table if not exists picture
 (
     id            bigint auto_increment comment 'id' primary key,
@@ -40,25 +59,31 @@ create table if not exists picture
     editTime      datetime default CURRENT_TIMESTAMP not null comment '编辑时间',
     updateTime    datetime default CURRENT_TIMESTAMP not null on update CURRENT_TIMESTAMP comment '更新时间',
     isDelete      tinyint default 0 not null comment '是否删除',
-    INDEX idx_name (name),           -- 提升基于图片名称的查询性能
-    INDEX idx_introduction (introduction), -- 用于模糊搜索图片简介
-    INDEX idx_category (category),   -- 提升基于分类的查询性能
-    INDEX idx_tags (tags),           -- 提升基于标签的查询性能
-    INDEX idx_userId (userId)        -- 提升基于用户 ID 的查询性能
+    -- 审核相关字段
+    reviewStatus  int      default 0     not null comment '审核状态：0-待审核；1-通过；2-拒绝',
+    reviewMessage varchar(512)           null comment '审核信息',
+    reviewerId    bigint                 null comment '审核人ID',
+    reviewTime    datetime               null comment '审核时间',
+    -- 空间 id（为空表示公共空间）
+    spaceId       bigint                 null comment '空间 id（为空表示公共空间）',
+    INDEX idx_name (name),                      -- 提升基于图片名称的查询性能
+    INDEX idx_introduction (introduction),      -- 用于模糊搜索图片简介
+    INDEX idx_category (category),              -- 提升基于分类的查询性能
+    INDEX idx_tags (tags),                      -- 提升基于标签的查询性能
+    INDEX idx_userId (userId),                  -- 提升基于用户 ID 的查询性能
+    INDEX idx_reviewStatus (reviewStatus),      -- 提升审核状态查询性能
+    INDEX idx_spaceId (spaceId),                -- 提升空间维度查询性能
+    -- 复合索引:公开图库列表/搜索主路径 WHERE reviewStatus=? AND spaceId IS NULL ORDER BY createTime DESC
+    -- 消除 ORDER BY createTime 的 filesort
+    INDEX idx_status_space_time (reviewStatus, spaceId, createTime),
+    -- ngram 全文索引:综合搜索走倒排索引,避免 LIKE '%词%' 全表扫描
+    -- 注意:列顺序必须与 PictureServiceImpl 中 MATCH(...) 的顺序一致
+    FULLTEXT INDEX ft_picture_search (name, introduction, category) WITH PARSER ngram
 ) comment '图片' collate = utf8mb4_unicode_ci;
 
-ALTER TABLE picture
--- 添加新列
-    ADD COLUMN reviewStatus INT DEFAULT 0 NOT NULL COMMENT '审核状态：0-待审核；1-通过；2-拒绝',
-    ADD COLUMN reviewMessage VARCHAR(512) NULL COMMENT '审核信息',
-    ADD COLUMN reviewerId BIGINT NULL COMMENT '审核人ID',
-    ADD COLUMN reviewTime DATETIME NULL COMMENT '审核时间';
--- 创建基于 reviewStatus 列的索引
-CREATE INDEX idx_reviewStatus ON picture (reviewStatus);
-
--- ============ 空间系统 ============
-
+-- ============================================================
 -- 空间表
+-- ============================================================
 create table if not exists space
 (
     id         bigint auto_increment comment 'id' primary key,
@@ -73,26 +98,17 @@ create table if not exists space
     editTime   datetime default CURRENT_TIMESTAMP not null comment '编辑时间',
     updateTime datetime default CURRENT_TIMESTAMP not null on update CURRENT_TIMESTAMP comment '更新时间',
     isDelete   tinyint  default 0                 not null comment '是否删除',
+    spaceType  int      default 0                 not null comment '空间类型：0-私有 1-团队',
     -- 索引设计
-    index idx_userId (userId),        -- 提升基于用户的查询效率
-    index idx_spaceName (spaceName),  -- 提升基于空间名称的查询效率
-    index idx_spaceLevel (spaceLevel) -- 提升按空间级别查询的效率
+    INDEX idx_userId (userId),        -- 提升基于用户的查询效率
+    INDEX idx_spaceName (spaceName),  -- 提升基于空间名称的查询效率
+    INDEX idx_spaceLevel (spaceLevel),-- 提升按空间级别查询的效率
+    INDEX idx_spaceType (spaceType)   -- 提升按空间类型查询的效率
 ) comment '空间' collate = utf8mb4_unicode_ci;
 
--- 空间类型，添加新列
-ALTER TABLE space
-    ADD COLUMN spaceType int default 0 not null comment '空间类型：0-私有 1-团队';
-
-CREATE INDEX idx_spaceType ON space (spaceType);
-
--- 图片表添加空间 id（为空表示公共空间）
-ALTER TABLE picture
-    ADD COLUMN spaceId bigint null comment '空间 id（为空表示公共空间）';
-
--- 创建索引
-CREATE INDEX idx_spaceId ON picture (spaceId);
-
+-- ============================================================
 -- 空间成员表
+-- ============================================================
 create table if not exists space_user
 (
     id         bigint auto_increment comment 'id' primary key,

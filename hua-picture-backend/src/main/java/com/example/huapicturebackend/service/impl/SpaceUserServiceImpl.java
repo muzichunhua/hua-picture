@@ -91,11 +91,11 @@ public class SpaceUserServiceImpl extends ServiceImpl<SpaceUserMapper, SpaceUser
     public SpaceUserVO getSpaceUserVO(SpaceUser spaceUser, HttpServletRequest request) {
         // 对象转封装类
         SpaceUserVO spaceUserVO = SpaceUserVO.objToVo(spaceUser);
-        // 关联查询用户信息
+        // 关联查询用户信息(仅返回公开展示字段,避免在成员列表中暴露账号、角色等敏感信息)
         Long userId = spaceUser.getUserId();
         if (userId != null && userId > 0) {
             User user = userService.getById(userId);
-            UserVO userVO = userService.getUserVO(user);
+            UserVO userVO = buildPublicUserVO(user);
             spaceUserVO.setUser(userVO);
         }
         // 关联查询空间信息
@@ -133,7 +133,7 @@ public class SpaceUserServiceImpl extends ServiceImpl<SpaceUserMapper, SpaceUser
             if (userIdUserListMap.containsKey(userId)) {
                 user = userIdUserListMap.get(userId).get(0);
             }
-            spaceUserVO.setUser(userService.getUserVO(user));
+            spaceUserVO.setUser(buildPublicUserVO(user));
             // 填充空间信息
             Space space = null;
             if (spaceIdSpaceListMap.containsKey(spaceId)) {
@@ -142,6 +142,21 @@ public class SpaceUserServiceImpl extends ServiceImpl<SpaceUserMapper, SpaceUser
             spaceUserVO.setSpace(SpaceVO.objToVo(space));
         });
         return spaceUserVOList;
+    }
+
+    /**
+     * 构造空间成员的公开信息(只包含头像、昵称等展示字段,不包含账号、角色等)
+     */
+    private UserVO buildPublicUserVO(User user) {
+        if (user == null) {
+            return null;
+        }
+        UserVO userVO = new UserVO();
+        userVO.setId(user.getId());
+        userVO.setUserName(user.getUserName());
+        userVO.setUserAvatar(user.getUserAvatar());
+        userVO.setUserProfile(user.getUserProfile());
+        return userVO;
     }
 
     @Override

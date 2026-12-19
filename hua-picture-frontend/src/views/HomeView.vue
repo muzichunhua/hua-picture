@@ -38,9 +38,9 @@
       <div v-if="loading" class="works-loading">
         <a-spin />
       </div>
-      <div v-else-if="pictureList.length" class="works-grid">
+      <PictureGrid v-else-if="pictureList.length">
         <PictureCard v-for="pic in pictureList" :key="pic.id" :picture="pic" />
-      </div>
+      </PictureGrid>
       <div v-else class="works-empty">画卷正在装裱,稍后再来看</div>
     </section>
 
@@ -84,6 +84,7 @@ import { AuditOutlined, DownloadOutlined, PictureOutlined } from '@ant-design/ic
 import { listPictureVoByPageWithCacheUsingPost } from '@/api/pictureController'
 import BrandMountains from '@/components/BrandMountains.vue'
 import PictureCard from '@/components/PictureCard.vue'
+import PictureGrid from '@/components/PictureGrid.vue'
 import { useLoginUserStore } from '@/stores/useLoginUserStore'
 
 const router = useRouter()
@@ -138,7 +139,7 @@ onMounted(loadWorks)
 
 <style scoped>
 .home {
-  max-width: 1120px;
+  max-width: var(--page-wide);
   margin: 0 auto;
   padding-top: 40px;
   /* 整页只保留一个入场动画 */
@@ -228,12 +229,6 @@ onMounted(loadWorks)
 
 .section-more:hover {
   color: var(--azure);
-}
-
-/* 瀑布流:与发现页同款 */
-.works-grid {
-  columns: 240px 4;
-  column-gap: 16px;
 }
 
 .works-loading {

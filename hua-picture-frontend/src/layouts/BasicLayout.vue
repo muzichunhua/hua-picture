@@ -8,7 +8,7 @@
         <a-layout-content class="content">
           <router-view />
         </a-layout-content>
-        <a-layout-footer class="footer">李华</a-layout-footer>
+        <a-layout-footer class="footer">拾芳 · 画境</a-layout-footer>
       </a-layout>
     </a-layout>
   </div>
@@ -35,8 +35,7 @@ import GlobalHeader from '../components/GlobalHeader.vue'
 }
 
 .content {
-  padding: 32px 24px;
-  margin-bottom: 48px;
+  padding: 32px 24px 72px;
 }
 
 .footer {

@@ -128,7 +128,7 @@ const handleSubmit = async () => {
 }
 
 .profile-card {
-  max-width: 640px;
+  max-width: var(--page-narrow);
   margin: 0 auto;
   animation: profile-in 0.5s ease both;
 }

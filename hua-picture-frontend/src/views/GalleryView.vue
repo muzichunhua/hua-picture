@@ -20,9 +20,9 @@
     <div v-if="loading" class="gallery-loading">
       <a-spin size="large" />
     </div>
-    <div v-else-if="dataList.length" class="pic-grid">
+    <PictureGrid v-else-if="dataList.length">
       <PictureCard v-for="pic in dataList" :key="pic.id" :picture="pic" />
-    </div>
+    </PictureGrid>
     <div v-else class="empty">
       <div class="empty-mark"><FileImageOutlined /></div>
       <h2 class="empty-title">还没有作品</h2>
@@ -49,6 +49,7 @@ import { message } from 'ant-design-vue'
 import { CloudUploadOutlined, DeleteOutlined, FileImageOutlined } from '@ant-design/icons-vue'
 import { listPictureVoByPageUsingPost } from '@/api/pictureController'
 import PictureCard from '@/components/PictureCard.vue'
+import PictureGrid from '@/components/PictureGrid.vue'
 import { useLoginUserStore } from '@/stores/useLoginUserStore'
 
 const router = useRouter()
@@ -97,7 +98,7 @@ onMounted(loadData)
 
 <style scoped>
 .gallery {
-  max-width: 1120px;
+  max-width: var(--page-wide);
   margin: 0 auto;
   /* 整页只保留一个入场动画 */
   animation: gallery-in 0.5s ease both;
@@ -122,12 +123,6 @@ onMounted(loadData)
 .page-header p {
   margin: 8px 0 0;
   color: var(--mist);
-}
-
-/* 画卷瀑布流:列宽自适应,最多四列 */
-.pic-grid {
-  columns: 240px 4;
-  column-gap: 16px;
 }
 
 .gallery-loading {

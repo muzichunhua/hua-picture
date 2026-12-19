@@ -30,6 +30,16 @@ public class User implements Serializable {
     private String userPassword;
 
     /**
+     * 手机号(备用通道:短信验证码相关功能使用,当前注册流程未使用)
+     */
+    private String phone;
+
+    /**
+     * 邮箱(注册主通道,邮箱验证码验证后保存)
+     */
+    private String email;
+
+    /**
      * 用户昵称
      */
     private String userName;

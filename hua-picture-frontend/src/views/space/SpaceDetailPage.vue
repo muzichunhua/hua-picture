@@ -41,7 +41,7 @@
     <div class="search-row">
       <a-input-search
         v-model:value="searchText"
-        placeholder="搜索图片名称、简介"
+        placeholder="搜索名称、简介、分类或发布者"
         allow-clear
         style="max-width: 300px"
         @search="doSearch"
@@ -57,9 +57,9 @@
     </div>
 
     <!-- 图片网格 -->
-    <div v-if="dataList.length" class="picture-grid">
+    <PictureGrid v-if="dataList.length">
       <PictureCard v-for="picture in dataList" :key="picture.id" :picture="picture" />
-    </div>
+    </PictureGrid>
     <a-empty v-else-if="!loading" description="空间里还没有图片" style="margin: 60px 0" />
 
     <!-- 分页 -->
@@ -86,6 +86,7 @@ import { listPictureVoByPageUsingPost, listPictureTagCategoryUsingGet } from '@/
 import { SPACE_LEVEL_MAP, SPACE_PERMISSION_ENUM, SPACE_TYPE_ENUM, SPACE_TYPE_MAP } from '@/constants/space'
 import { formatSize } from '@/utils/format'
 import PictureCard from '@/components/PictureCard.vue'
+import PictureGrid from '@/components/PictureGrid.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -175,7 +176,7 @@ const fetchData = async () => {
     pageSize: pageSize.value,
     sortField: 'createTime',
     sortOrder: 'descend',
-    searchText: searchText.value || undefined,
+    searchText: searchText.value.trim() || undefined,
     category: category.value,
   })
   if (res.data.code === 0 && res.data.data) {
@@ -209,7 +210,7 @@ watch(id, () => {
 
 <style scoped>
 .space-detail-page {
-  max-width: 1200px;
+  max-width: var(--page-wide);
   margin: 0 auto;
 }
 
@@ -243,12 +244,6 @@ watch(id, () => {
   display: flex;
   gap: 12px;
   margin-bottom: 16px;
-}
-
-.picture-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 16px;
 }
 
 .pagination-row {

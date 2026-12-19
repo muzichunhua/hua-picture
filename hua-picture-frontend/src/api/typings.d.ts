@@ -5,31 +5,15 @@ declare namespace API {
     message?: string
   }
 
-  /** AI 打标建议 */
-  type PictureAiSuggestionVO = {
-    pictureId?: string
-    aiName?: string
-    aiCategory?: string
-    aiTags?: string[]
-    aiCaption?: string
-    /** 0-待处理 1-已生成 2-失败 3-已采纳 4-已驳回 */
-    aiStatus?: number
-    aiStatusText?: string
-  }
-
-  type BaseResponsePictureAiSuggestionVO_ = {
+  type BaseResponseCaptchaVO_ = {
     code?: number
-    data?: PictureAiSuggestionVO
+    data?: CaptchaVO
     message?: string
   }
 
-  /** 采纳/驳回/重新生成 AI 建议的请求体 */
-  type AiAcceptRequest = {
-    pictureId?: string | number
-    /** 要采纳的字段:name/category/tags/introduction,为空表示全部 */
-    fields?: string[]
-    /** 用户点选的标签;非空时只采纳这些 */
-    tags?: string[]
+  type CaptchaVO = {
+    captchaId?: string
+    imageBase64?: string
   }
 
   type BaseResponseLoginUserVO_ = {
@@ -305,6 +289,8 @@ declare namespace API {
   }
 
   type UserLoginRequest = {
+    captchaCode?: string
+    captchaId?: string
     userAccount?: string
     userPassword?: string
   }
@@ -323,8 +309,16 @@ declare namespace API {
 
   type UserRegisterRequest = {
     checkPassword?: string
+    code?: string
+    email?: string
     userAccount?: string
     userPassword?: string
+  }
+
+  type SendEmailCodeRequest = {
+    captchaCode?: string
+    captchaId?: string
+    email?: string
   }
 
   type UserUpdateRequest = {
@@ -338,6 +332,7 @@ declare namespace API {
 
   type UserVO = {
     createTime?: string
+    email?: string
     id?: number
     userAccount?: string
     userAvatar?: string

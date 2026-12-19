@@ -2,6 +2,11 @@ server:
   port: 8123
   servlet:
     context-path: /api
+    session:
+      cookie:
+        http-only: true
+        same-site: lax
+        secure: ${SECURITY_SECURE_COOKIE:false}
 
 spring:
   application:
@@ -25,6 +30,19 @@ spring:
       host: 127.0.0.1
       port: 6379
       timeout: 5000
+  # 邮箱发送(QQ 邮箱 SMTP,账号与授权码通过环境变量注入)
+  mail:
+    host: smtp.qq.com
+    port: 465
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    default-encoding: UTF-8
+    properties:
+      mail:
+        smtp:
+          auth: true
+          ssl:
+            enable: true
 
 
 # Sa-Token 配置: https://sa-token.cc/
@@ -45,6 +63,20 @@ sa-token:
   is-log: false
   # 是否从 cookie 中读取 token(前端通过 cookie 自动携带,无需手动挂 token)
   is-read-cookie: true
+  # Cookie 安全属性: HttpOnly 防止 XSS 窃取, SameSite=Lax 防止 CSRF;
+  # 生产 HTTPS 环境通过环境变量 SA_TOKEN_COOKIE_SECURE=true 打开 Secure
+  cookie:
+    http-only: true
+    same-site: Lax
+    secure: ${SA_TOKEN_COOKIE_SECURE:false}
+
+# 安全响应头
+security:
+  headers:
+    # 是否启用 CSP;本地开发 Vite HMR 使用内联脚本时可设为 false
+    csp-enabled: ${SECURITY_CSP_ENABLED:true}
+    # 生产 HTTPS 环境设为 true
+    secure-cookie: ${SECURITY_SECURE_COOKIE:false}
 
 mybatis-plus:
   configuration:
@@ -56,6 +88,16 @@ mybatis-plus:
       logic-delete-field: isDelete
       logic-delete-value: 1   #逻辑删除是1
       logic-not-delete-value: 0   #没有逻辑删除是0
+
+# 跨域允许来源(逗号分隔,例如 https://pic.example.com)
+# 生产前后端同域部署时留空即可(禁止跨域,避免任意站点携带登录态访问)
+cors:
+  allowed-origins: ${CORS_ALLOWED_ORIGINS:}
+
+# 邮箱验证码配置(注册主通道)
+email:
+  # mock 模式:验证码打印到日志,不真正发邮件(本地开发用);生产环境改为 false
+  mock: true
 
 # knife4j 配置
 knife4j:
@@ -70,15 +112,14 @@ knife4j:
         api-rule-resources:
           - com.example.huapicturebackend.controller
 
-# AI 模型接入(OpenAI 兼容协议)
-# 密钥通过环境变量注入:AI_API_KEY=sk-xxx 后再启动,不要把 key 写进这个文件
-ai:
-  enabled: ${AI_ENABLED:false}
-  base-url: ${AI_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
-  api-key: ${AI_API_KEY:}
-  vision-model: ${AI_VISION_MODEL:qwen-vl-plus}
-  timeout-seconds: 60
-  max-retry: 2
-  max-concurrency: 4
-  tagging-enabled: true
+# 搜索防护
+# 图片搜索是 LIKE '%词%' 全表扫描,无法命中索引;若不限流,
+# 单个客户端即可占满数据库连接池(HikariCP 默认 10 个),拖垮全站。
+search-guard:
+  # 限流开关
+  enabled: true
+  # 窗口内允许的最大搜索次数
+  max-requests: 10
+  # 计数窗口长度(秒)
+  window-seconds: 10
 

@@ -39,23 +39,15 @@
       </div>
     </div>
 
-    <!-- 上传中:一根呼吸的线,与旁批的等待同语言 -->
+    <!-- 上传中:一根呼吸的线 -->
     <div v-if="task.status === 'uploading'" class="item-progress">
       <span class="progress-line" />
     </div>
-
-    <!-- 已挂上:就地展开这幅画的旁批 -->
-    <PictureAiSuggestion
-      v-if="task.status === 'done' && task.pictureId"
-      :picture-id="task.pictureId"
-      compact
-    />
   </li>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import PictureAiSuggestion from '@/components/PictureAiSuggestion.vue'
 import { formatSize } from '@/utils/format'
 import type { UploadTask } from '@/types/upload'
 
@@ -153,7 +145,7 @@ const statusText = computed(() => {
   gap: 4px;
 }
 
-/* 行内动作:与旁批按钮同语言 */
+/* 行内动作:按钮语言 */
 .item-action {
   padding: 2px 10px;
   font-family: var(--font-ui);

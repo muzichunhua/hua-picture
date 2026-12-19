@@ -1,37 +1,36 @@
 <template>
-  <!-- 画作卡片:白纸装裱 + 名称落款,点击进入详情 -->
+  <!-- 画作卡片:等比裁切的画心 + 题签,点击进入详情 -->
   <article class="picture-card" @click="goDetail">
     <div class="picture-mat">
-      <img
-        class="picture-img"
-        :src="cardSrc"
-        :alt="picture.name"
-        loading="lazy"
-        @error="handleImgError"
-      />
-      <!-- 未过审状态角标:待审核(赭石)/ 已拒绝(印泥红),悬停看说明 -->
-      <a-tooltip
-        :title="
-          picture.reviewStatus === 2
-            ? picture.reviewMessage || '已被拒绝'
-            : '审核通过后才会在发现页展示'
-        "
-      >
-        <span
-          v-if="picture.reviewStatus !== undefined && picture.reviewStatus !== 1"
-          class="review-badge"
-          :class="{ rejected: picture.reviewStatus === 2 }"
+      <div class="picture-frame">
+        <img
+          class="picture-img"
+          :src="cardSrc"
+          :alt="picture.name"
+          loading="lazy"
+          @error="handleImgError"
+        />
+        <!-- 未过审状态角标:待审核(赭石)/ 已拒绝(印泥红),悬停看说明 -->
+        <a-tooltip
+          :title="
+            picture.reviewStatus === 2
+              ? picture.reviewMessage || '已被拒绝'
+              : '审核通过后才会在发现页展示'
+          "
         >
-          {{ picture.reviewStatus === 2 ? '已拒绝' : '待审核' }}
-        </span>
-      </a-tooltip>
+          <span
+            v-if="picture.reviewStatus !== undefined && picture.reviewStatus !== 1"
+            class="review-badge"
+            :class="{ rejected: picture.reviewStatus === 2 }"
+          >
+            {{ picture.reviewStatus === 2 ? '已拒绝' : '待审核' }}
+          </span>
+        </a-tooltip>
+      </div>
     </div>
     <div class="picture-meta">
       <h3 class="picture-name">{{ picture.name || '未命名' }}</h3>
-      <div class="picture-author">
-        <a-avatar :size="20" :src="picture.user?.userAvatar">{{ avatarText }}</a-avatar>
-        <span>{{ authorName }}</span>
-      </div>
+      <p class="picture-sub">{{ subtitle }}</p>
     </div>
   </article>
 </template>
@@ -64,10 +63,10 @@ const authorName = computed(
   () => props.picture.user?.userName || props.picture.user?.userAccount || '佚名',
 )
 
-/** 头像兜底文字:取作者名首字符 */
-const avatarText = computed(() => {
-  const name = authorName.value
-  return name !== '佚名' ? name.slice(0, 1) : '华'
+/** 落款:作者 · 分类(无分类时只留作者) */
+const subtitle = computed(() => {
+  const category = props.picture.category
+  return category ? `${authorName.value} · ${category}` : authorName.value
 })
 
 const goDetail = () => {
@@ -77,26 +76,53 @@ const goDetail = () => {
 
 <style scoped>
 .picture-card {
-  break-inside: avoid;
-  margin-bottom: 16px;
   cursor: pointer;
+  min-width: 0;
 }
 
-/* 装裱:白纸 + 细线描边,四周留出绢边 */
+/* 装裱:纸面 + 细线描边,悬停时描边转青 */
 .picture-mat {
-  position: relative;
-  padding: 8px;
+  padding: 6px;
   background: var(--paper);
   border: 1px solid var(--line);
-  border-radius: 6px;
-  transition: border-color 0.25s ease;
+  border-radius: 4px;
+  transition:
+    border-color 0.25s ease,
+    box-shadow 0.25s ease;
+}
+
+.picture-card:hover .picture-mat {
+  border-color: var(--azure);
+  box-shadow: 0 6px 20px -12px rgba(34, 48, 58, 0.4);
+}
+
+/* 画心:固定 1:1 画框,图片居中铺满,网格因此每张等高 */
+.picture-frame {
+  position: relative;
+  aspect-ratio: 1;
+  overflow: hidden;
+  background: var(--silk);
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px rgba(34, 48, 58, 0.04);
+}
+
+.picture-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.5s ease;
+}
+
+.picture-card:hover .picture-img {
+  transform: scale(1.03);
 }
 
 /* 未过审角标:落在画面右上角 */
 .review-badge {
   position: absolute;
-  top: 16px;
-  right: 16px;
+  top: 8px;
+  right: 8px;
   padding: 2px 10px;
   font-size: 12px;
   color: #fff;
@@ -108,48 +134,43 @@ const goDetail = () => {
   background: var(--seal);
 }
 
-.picture-card:hover .picture-mat {
-  border-color: var(--azure);
-}
-
-.picture-img {
-  display: block;
-  width: 100%;
-  height: auto;
-  border-radius: 2px;
-  background: var(--silk);
-}
-
 .picture-meta {
-  padding: 10px 4px 0;
+  padding: 10px 4px 2px;
 }
 
-/* 画作名:宋体题签 */
+/* 画作名:宋体题签,单行截断 */
 .picture-name {
   margin: 0;
   font-family: var(--font-display);
   font-size: 15px;
   font-weight: 500;
   letter-spacing: 0.02em;
+  line-height: 1.5;
   color: var(--ink);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.picture-author {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 6px;
+/* 落款:作者 · 分类,固定单行高度 */
+.picture-sub {
+  margin: 4px 0 0;
   font-size: 12px;
+  line-height: 1.5;
   color: var(--mist);
-  overflow: hidden;
-}
-
-.picture-author span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .picture-mat,
+  .picture-img {
+    transition: none;
+  }
+
+  .picture-card:hover .picture-img {
+    transform: none;
+  }
 }
 </style>

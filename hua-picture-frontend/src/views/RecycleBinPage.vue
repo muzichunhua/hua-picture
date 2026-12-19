@@ -136,7 +136,7 @@ const doPermanentDelete = async (id?: number) => {
 
 <style scoped>
 .recycle-bin-page {
-  max-width: 960px;
+  max-width: var(--page-mid);
   margin: 0 auto;
 }
 

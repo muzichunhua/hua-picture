@@ -27,6 +27,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.annotation.Resource;
@@ -72,7 +73,7 @@ public class SpaceController {
     @PostMapping("/delete")
     public BaseResponse<Boolean> deleteSpace(@RequestBody DeleteRequest deleteRequest,
                                              HttpServletRequest request) {
-        if (deleteRequest == null || deleteRequest.getId() <= 0) {
+        if (deleteRequest == null || deleteRequest.getId() == null || deleteRequest.getId() <= 0) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);
         }
         User loginUser = userService.getLoginUser(request);
@@ -87,7 +88,7 @@ public class SpaceController {
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
     public BaseResponse<Boolean> updateSpace(@RequestBody SpaceUpdateRequest spaceUpdateRequest,
                                              HttpServletRequest request) {
-        if (spaceUpdateRequest == null || spaceUpdateRequest.getId() <= 0) {
+        if (spaceUpdateRequest == null || spaceUpdateRequest.getId() == null || spaceUpdateRequest.getId() <= 0) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);
         }
         // 将实体类和 DTO 进行转换
@@ -112,7 +113,7 @@ public class SpaceController {
      */
     @GetMapping("/get")
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
-    public BaseResponse<Space> getSpaceById(long id, HttpServletRequest request) {
+    public BaseResponse<Space> getSpaceById(@RequestParam("id") long id, HttpServletRequest request) {
         ThrowUtils.throwIf(id <= 0, ErrorCode.PARAMS_ERROR);
         // 查询数据库
         Space space = spaceService.getById(id);
@@ -124,14 +125,16 @@ public class SpaceController {
      * 根据 id 获取空间(封装类)
      */
     @GetMapping("/get/vo")
-    public BaseResponse<SpaceVO> getSpaceVOById(long id, HttpServletRequest request) {
+    public BaseResponse<SpaceVO> getSpaceVOById(@RequestParam("id") long id, HttpServletRequest request) {
         ThrowUtils.throwIf(id <= 0, ErrorCode.PARAMS_ERROR);
         // 查询数据库
         Space space = spaceService.getById(id);
         ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR);
+        // 必须登录,并且只有系统管理员、私有空间本人或团队空间成员可以查看
+        User loginUser = userService.getLoginUser(request);
+        spaceUserAuthManager.checkSpaceViewPermission(space, loginUser);
         SpaceVO spaceVO = spaceService.getSpaceVO(space, request);
         // 填充当前用户在该空间的权限列表
-        User loginUser = userService.getLoginUser(request);
         List<String> permissionList = spaceUserAuthManager.getPermissionList(space, loginUser);
         spaceVO.setPermissionList(permissionList);
         return ResultUtils.success(spaceVO);
@@ -153,14 +156,27 @@ public class SpaceController {
 
     /**
      * 分页获取空间列表(封装类)
+     * <p>
+     * 必须登录: 管理员可查询全部;普通用户只能看到自己创建的空间以及自己加入的团队空间,
+     * 请求中的 userId 等过滤条件不会让普通用户看到别人的空间。
      */
     @PostMapping("/list/page/vo")
     public BaseResponse<Page<SpaceVO>> listSpaceVOByPage(@RequestBody SpaceQueryRequest spaceQueryRequest,
                                                          HttpServletRequest request) {
+        User loginUser = userService.getLoginUser(request);
         long current = spaceQueryRequest.getPageNum();
         long size = spaceQueryRequest.getPageSize();
         // 限制爬虫
         ThrowUtils.throwIf(size > 20, ErrorCode.PARAMS_ERROR);
+        // 普通用户强制限制可见范围: 自己创建的空间 + 自己加入的团队空间
+        if (!userService.isAdmin(loginUser)) {
+            List<Long> memberSpaceIds = spaceUserAuthManager.getMemberSpaceIds(loginUser.getId());
+            Long loginUserId = loginUser.getId();
+            // 忽略前端传来的 userId,避免通过伪造 userId 枚举他人空间
+            spaceQueryRequest.setUserId(null);
+            return ResultUtils.success(spaceService.listSpaceVOByPageForUser(spaceQueryRequest, current, size,
+                    loginUserId, memberSpaceIds));
+        }
         // 查询数据库
         Page<Space> spacePage = spaceService.page(new Page<>(current, size),
                 spaceService.getQueryWrapper(spaceQueryRequest));
@@ -173,7 +189,7 @@ public class SpaceController {
      */
     @PostMapping("/edit")
     public BaseResponse<Boolean> editSpace(@RequestBody SpaceEditRequest spaceEditRequest, HttpServletRequest request) {
-        if (spaceEditRequest == null || spaceEditRequest.getId() <= 0) {
+        if (spaceEditRequest == null || spaceEditRequest.getId() == null || spaceEditRequest.getId() <= 0) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);
         }
         // 在此处将实体类和 DTO 进行转换

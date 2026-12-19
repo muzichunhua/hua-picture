@@ -120,6 +120,29 @@ export async function userRegisterUsingPost(
   })
 }
 
+/** getCaptcha GET /api/user/captcha */
+export async function getCaptchaUsingGet(options?: { [key: string]: any }) {
+  return request<API.BaseResponseCaptchaVO_>('/api/user/captcha', {
+    method: 'GET',
+    ...(options || {}),
+  })
+}
+
+/** sendEmailCode POST /api/user/email/code (注册主通道) */
+export async function sendEmailCodeUsingPost(
+  body: API.SendEmailCodeRequest,
+  options?: { [key: string]: any }
+) {
+  return request<API.BaseResponseBoolean_>('/api/user/email/code', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    data: body,
+    ...(options || {}),
+  })
+}
+
 /** userUpdate POST /api/user/update */
 export async function userUpdateUsingPost(
   body: API.UserUpdateRequest,

@@ -227,7 +227,7 @@ onMounted(async () => {
 
 <style scoped>
 .edit-page {
-  max-width: 720px;
+  max-width: var(--page-form);
   margin: 0 auto;
   /* 整页只保留一个入场动画 */
   animation: edit-in 0.5s ease both;

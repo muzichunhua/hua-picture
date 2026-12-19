@@ -120,33 +120,6 @@ public class Picture implements Serializable {
     @TableLogic
     private Integer isDelete;
 
-    // ============ AI 建议字段(与用户定稿分离) ============
-
-    /**
-     * AI 生成的图片描述
-     */
-    private String aiCaption;
-
-    /**
-     * AI 建议标签(JSON 数组)
-     */
-    private String aiTags;
-
-    /**
-     * AI 建议分类
-     */
-    private String aiCategory;
-
-    /**
-     * AI 建议名称
-     */
-    private String aiName;
-
-    /**
-     * AI 处理状态:0-待处理 1-成功 2-失败 3-已采纳 4-已驳回
-     */
-    private Integer aiStatus;
-
     @TableField(exist = false)
     private static final long serialVersionUID = 1L;
 }

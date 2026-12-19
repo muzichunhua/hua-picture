@@ -25,6 +25,16 @@ public class UserVO implements Serializable {
     private String userName;
 
     /**
+     * 手机号(脱敏展示,如 138****1234)
+     */
+    private String phone;
+
+    /**
+     * 邮箱(脱敏展示,如 l***@qq.com)
+     */
+    private String email;
+
+    /**
      * 用户头像
      */
     private String userAvatar;

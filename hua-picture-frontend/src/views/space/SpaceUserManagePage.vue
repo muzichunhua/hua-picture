@@ -141,7 +141,7 @@ const doDelete = async (memberId?: number) => {
 
 <style scoped>
 .space-user-manage-page {
-  max-width: 960px;
+  max-width: var(--page-mid);
   margin: 0 auto;
 }
 

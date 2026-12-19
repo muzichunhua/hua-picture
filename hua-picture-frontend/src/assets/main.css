@@ -20,6 +20,12 @@
   --font-display: 'Songti SC', 'STSong', 'SimSun', 'Noto Serif SC', serif;
   --font-ui:
     -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', 'Microsoft YaHei', sans-serif;
+
+  /* 版心:全站页面统一这三档宽度,跳页时内容不会忽宽忽窄 */
+  --page-wide: 1120px; /* 浏览类页面:发现 / 作品 / 详情 */
+  --page-mid: 960px; /* 列表与设置类页面 */
+  --page-form: 720px; /* 表单类页面 */
+  --page-narrow: 640px; /* 单一表单 / 个人资料 */
 }
 
 body {

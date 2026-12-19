@@ -10,7 +10,9 @@ import com.example.huapicturebackend.exception.ErrorCode;
 import com.example.huapicturebackend.exception.ThrowUtils;
 import com.example.huapicturebackend.manager.CosManager;
 import com.example.huapicturebackend.model.entity.Picture;
+import com.example.huapicturebackend.model.entity.User;
 import com.example.huapicturebackend.service.PictureService;
+import com.example.huapicturebackend.service.UserService;
 import com.qcloud.cos.model.COSObject;
 import com.qcloud.cos.model.COSObjectInputStream;
 import com.qcloud.cos.utils.IOUtils;
@@ -19,6 +21,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import jakarta.annotation.Resource;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.File;
 import java.io.IOException;
@@ -37,6 +40,9 @@ public class FileController {
 
     @Resource
     private PictureService pictureService;
+
+    @Resource
+    private UserService userService;
 
     /**
      * 测试文件上传(仅管理员)
@@ -81,7 +87,7 @@ public class FileController {
      */
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
     @GetMapping("/test/download/")
-    public void testDownloadFile(String filepath, HttpServletResponse response) throws IOException {
+    public void testDownloadFile(@RequestParam("filepath") String filepath, HttpServletResponse response) throws IOException {
         COSObjectInputStream cosObjectInput = null;
         try {
             COSObject cosObject = cosManager.getObject(filepath);
@@ -114,10 +120,13 @@ public class FileController {
      */
     @GetMapping("/download")
     @AuthCheck(mustRole = UserConstant.DEFAULT_ROLE)
-    public void downloadPicture(long id, HttpServletResponse response) throws IOException {
+    public void downloadPicture(@RequestParam("id") long id, HttpServletRequest request, HttpServletResponse response) throws IOException {
         ThrowUtils.throwIf(id <= 0, ErrorCode.PARAMS_ERROR);
         Picture picture = pictureService.getById(id);
         ThrowUtils.throwIf(picture == null, ErrorCode.NOT_FOUND_ERROR);
+        // 越权校验: 与 picture/get/vo 共用同一套查看权限校验(公共图库登录即可;空间图片按库中 spaceId 判权)
+        User loginUser = userService.getLoginUser(request);
+        pictureService.checkPictureViewPermission(picture, loginUser);
         // 从完整 URL 还原 COS 存储键
         String url = picture.getUrl();
         String hostPrefix = cosClientConfig.getHost() + "/";
