@@ -1,0 +1,26 @@
+# 统一换行符:仓库内文本文件以 LF 存储,检出时也保持 LF,避免 Windows 下出现 CRLF 差异
+* text=auto eol=lf
+
+# 二进制文件不做换行转换
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.pdf binary
+*.jar binary
+*.zip binary
+*.class binary
+
+# 脚本保持原有换行(如需在 Windows 运行 .bat 请按需覆盖)
+*.sh text eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# 锁文件与生成文件不参与 diff 噪音控制(仍按文本处理)
+package-lock.json text eol=lf

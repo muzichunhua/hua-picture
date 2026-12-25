@@ -1,48 +1,39 @@
 # hua-picture-frontend
 
-This template should help get you started developing with Vue 3 in Vite.
+华图图库前端,基于 Vue 3 + Vite + TypeScript + Pinia + Ant Design Vue 4。
 
-## Recommended IDE Setup
+完整项目介绍、功能特性与后端配置请见仓库根目录的 [README.md](../README.md)。
 
-[VS Code](https://code.visualstudio.com/) + [Vue (Official)](https://marketplace.visualstudio.com/items?itemName=Vue.volar) (and disable Vetur).
+## 开发环境
 
-## Recommended Browser Setup
-
-- Chromium-based browsers (Chrome, Edge, Brave, etc.):
-  - [Vue.js devtools](https://chromewebstore.google.com/detail/vuejs-devtools/nhdogjmejiglipccpnnnanhbledajbpd)
-  - [Turn on Custom Object Formatter in Chrome DevTools](http://bit.ly/object-formatters)
-- Firefox:
-  - [Vue.js devtools](https://addons.mozilla.org/en-US/firefox/addon/vue-js-devtools/)
-  - [Turn on Custom Object Formatter in Firefox DevTools](https://fxdx.dev/firefox-devtools-custom-object-formatters/)
-
-## Type Support for `.vue` Imports in TS
-
-TypeScript cannot handle type information for `.vue` imports by default, so we replace the `tsc` CLI with `vue-tsc` for type checking. In editors, we need [Volar](https://marketplace.visualstudio.com/items?itemName=Vue.volar) to make the TypeScript language service aware of `.vue` types.
-
-## Customize configuration
-
-See [Vite Configuration Reference](https://vite.dev/config/).
-
-## Project Setup
-
-```sh
+```bash
 npm install
-```
-
-### Compile and Hot-Reload for Development
-
-```sh
 npm run dev
 ```
 
-### Type-Check, Compile and Minify for Production
+开发环境已将 `/api` 代理到 `http://localhost:8123`(见 `vite.config.ts`)。
 
-```sh
-npm run build
+## 常用脚本
+
+```bash
+npm run build        # 类型检查 + 生产构建
+npm run type-check   # vue-tsc --build
+npm run lint         # oxlint + eslint
+npm run format       # prettier 格式化 src/
+npm run openapi2ts   # 根据后端 OpenAPI 重新生成 src/api 接口文件
 ```
 
-### Lint with [ESLint](https://eslint.org/)
+## 目录说明
 
-```sh
-npm run lint
-```
+- `src/api/`:由 OpenAPI 生成的接口客户端
+- `src/components/`:公共组件(导航、图片卡片、山水背景等)
+- `src/composables/`、`src/directives/`:组合式函数与自定义动效指令
+- `src/layouts/`:页面布局
+- `src/router/`:路由与权限守卫(`meta.access`: `public` / `login` / `admin`)
+- `src/stores/`:Pinia 状态(登录用户、分类标签)
+- `src/assets/main.css`:全局设计变量与公共样式
+- `src/views/`:页面(首页、发现、上传、编辑、空间、管理后台等)
+
+## 推荐 IDE 配置
+
+[VS Code](https://code.visualstudio.com/) + [Vue (Official)](https://marketplace.visualstudio.com/items?itemName=Vue.volar)
