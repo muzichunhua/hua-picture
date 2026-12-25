@@ -129,6 +129,58 @@ declare namespace API {
     userRole?: string
   }
 
+  /** 图片分类(管理员后台自定义配置) */
+  type Category = {
+    createTime?: string
+    id?: number
+    name?: string
+    sortOrder?: number
+    updateTime?: string
+  }
+
+  type CategoryAddRequest = {
+    name?: string
+    sortOrder?: number
+  }
+
+  type CategoryUpdateRequest = {
+    id?: number
+    name?: string
+    sortOrder?: number
+  }
+
+  /** 图片标签(管理员后台自定义配置) */
+  type Tag = {
+    createTime?: string
+    id?: number
+    name?: string
+    sortOrder?: number
+    updateTime?: string
+  }
+
+  type TagAddRequest = {
+    name?: string
+    sortOrder?: number
+  }
+
+  type TagUpdateRequest = {
+    id?: number
+    name?: string
+    sortOrder?: number
+  }
+
+  type BaseResponseListCategory_ = {
+    code?: number
+    data?: Category[]
+    message?: string
+  }
+
+  type BaseResponseListTag_ = {
+    code?: number
+    data?: Tag[]
+    message?: string
+  }
+
   type PagePicture_ = {
     current?: number
     pages?: number

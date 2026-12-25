@@ -5,7 +5,7 @@
       <p>{{ picture ? picture.name : '题写名称与题跋' }}</p>
     </header>
 
-    <a-card v-if="picture" class="edit-card">
+    <a-card v-if="picture" class="edit-card frosted-panel">
       <!-- 画作小样 -->
       <div class="picture-sample">
         <img class="sample-img" :src="toDisplayUrl(picture.url)" :alt="picture.name" />
@@ -32,7 +32,7 @@
         </a-form-item>
         <a-form-item label="分类" name="category">
           <a-select v-model:value="formData.category" allow-clear placeholder="选择分类(可留空)">
-            <a-select-option v-for="c in categoryList" :key="c" :value="c">
+            <a-select-option v-for="c in categoryStore.categoryNames" :key="c" :value="c">
               {{ c }}
             </a-select-option>
           </a-select>
@@ -40,14 +40,10 @@
         <a-form-item label="标签" name="tags">
           <a-select
             v-model:value="formData.tags"
-            :search-value="tagSearch"
-            mode="tags"
-            placeholder="输入后按回车或点击空白处添加"
+            mode="multiple"
+            placeholder="选择标签(可多选,最多 6 个)"
             :options="tagOptions"
             :max-tag-count="6"
-            @search="onTagSearch"
-            @change="onTagsChange"
-            @blur="commitTagSearch"
           />
         </a-form-item>
         <a-form-item
@@ -91,11 +87,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
 import type { FormInstance } from 'ant-design-vue'
 import { FileImageOutlined } from '@ant-design/icons-vue'
-import {
-  editPictureUsingPost,
-  getPictureVoByIdUsingGet,
-  listPictureTagCategoryUsingGet,
-} from '@/api/pictureController'
+import { editPictureUsingPost, getPictureVoByIdUsingGet } from '@/api/pictureController'
+import { useTagCategoryStore } from '@/stores/useTagCategoryStore'
 import { formatSize, toDisplayUrl } from '@/utils/format'
 
 const route = useRoute()
@@ -109,8 +102,8 @@ const loading = ref(false)
 const saving = ref(false)
 const formRef = ref<FormInstance>()
 
-const categoryList = ref<string[]>([])
-const tagList = ref<string[]>([])
+/** 分类与标签选项(管理员后台配置) */
+const categoryStore = useTagCategoryStore()
 
 const formData = reactive({
   id: undefined as number | undefined,
@@ -120,29 +113,8 @@ const formData = reactive({
   tags: [] as string[],
 })
 
-/** 已知标签作为下拉建议,仍可自由输入新标签 */
-const tagOptions = computed(() => tagList.value.map((t) => ({ label: t, value: t })))
-
-/** 标签输入框中的未提交文字:按回车或点击空白处时落为标签 */
-const tagSearch = ref('')
-
-const onTagSearch = (value: string) => {
-  tagSearch.value = value
-}
-
-/** 标签值变化(回车落标签、点选项、删除标签)时,清空受控搜索文本 */
-const onTagsChange = () => {
-  tagSearch.value = ''
-}
-
-/** 失焦时把输入中的文字落为标签(去重),不必非得按回车 */
-const commitTagSearch = () => {
-  const text = tagSearch.value.trim()
-  if (text && !formData.tags.includes(text)) {
-    formData.tags.push(text)
-  }
-  tagSearch.value = ''
-}
+/** 已知标签作为下拉选项,只能从管理员配置的列表里选,不能临时输入 */
+const tagOptions = computed(() => categoryStore.tagNames.map((t) => ({ label: t, value: t })))
 
 /** 加载图片并回填表单 */
 const loadData = async () => {
@@ -159,7 +131,6 @@ const loadData = async () => {
         category: p.category,
         tags: p.tags ? [...p.tags] : [],
       })
-      tagSearch.value = ''
     } else {
       picture.value = null
       message.error(res.data.message || '加载图片失败')
@@ -210,18 +181,10 @@ const goBack = () => {
   }
 }
 
-onMounted(async () => {
+onMounted(() => {
   loadData()
-  // 分类与标签选项
-  try {
-    const res = await listPictureTagCategoryUsingGet()
-    if (res.data.code === 0 && res.data.data) {
-      categoryList.value = res.data.data.categoryList ?? []
-      tagList.value = res.data.data.tagList ?? []
-    }
-  } catch {
-    // 网络异常已由 request 拦截器统一提示
-  }
+  // 分类与标签选项(管理员后台配置)
+  categoryStore.fetch()
 })
 </script>
 

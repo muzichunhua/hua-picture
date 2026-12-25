@@ -1,7 +1,12 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import type { Component } from 'vue'
 import { markRaw } from 'vue'
-import { AppstoreOutlined, CompassOutlined, HomeOutlined, PictureOutlined } from '@ant-design/icons-vue'
+import {
+  AppstoreOutlined,
+  CompassOutlined,
+  HomeOutlined,
+  PictureOutlined,
+} from '@ant-design/icons-vue'
 import BasicLayout from '@/layouts/BasicLayout.vue'
 import UserLayout from '@/layouts/UserLayout.vue'
 import HomeView from '@/views/HomeView.vue'
@@ -145,6 +150,13 @@ const router = createRouter({
           path: 'admin/spaceManage',
           name: 'adminSpaceManage',
           component: () => import('@/views/admin/SpaceManagePage.vue'),
+          meta: { access: 'admin' },
+        },
+        {
+          // 分类与标签配置:管理员维护上传/编辑/筛选用到的选项
+          path: 'admin/categoryTagManage',
+          name: 'adminCategoryTagManage',
+          component: () => import('@/views/admin/CategoryTagManagePage.vue'),
           meta: { access: 'admin' },
         },
         {
