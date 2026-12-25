@@ -25,8 +25,10 @@ import com.example.huapicturebackend.model.entity.User;
 import com.example.huapicturebackend.model.enums.PictureReviewStatusEnum;
 import com.example.huapicturebackend.model.vo.PictureVO;
 import com.example.huapicturebackend.model.vo.UserVO;
+import com.example.huapicturebackend.service.CategoryService;
 import com.example.huapicturebackend.service.PictureService;
 import com.example.huapicturebackend.service.SpaceService;
+import com.example.huapicturebackend.service.TagService;
 import com.example.huapicturebackend.service.UserService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
@@ -62,6 +64,21 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
             "picSize", "picWidth", "picHeight", "picScale", "picFormat",
             "userId", "spaceId", "createTime", "editTime", "reviewStatus", "reviewMessage", "reviewerId", "reviewTime");
 
+    /**
+     * 每个用户累计可上传的图片总大小上限:300MB(管理员不受此限制)
+     * <p>
+     * 口径:该用户名下所有图片(含公共图库、私有空间、团队空间、回收站中的逻辑删除图片)的 picSize 之和,
+     * 物理删除(彻底删除/空间删除/过期清理)后才释放。
+     * 这是后端兜底限制,不在前端展示,避免用户感知到"隐形限制"。
+     */
+    private static final long USER_UPLOAD_MAX_SIZE = 300L * 1024 * 1024;
+
+    /** 单张图片最多可选的标签数量 */
+    private static final int MAX_TAG_COUNT = 10;
+
+    /** 单个分类 / 标签名称最大长度,与表字段 varchar(64) 对齐 */
+    private static final int MAX_TAXONOMY_NAME_LENGTH = 64;
+
     @Resource
     private FileManager fileManager;
 
@@ -73,6 +90,12 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
 
     @Resource
     private SpaceUserAuthManager spaceUserAuthManager;
+
+    @Resource
+    private CategoryService categoryService;
+
+    @Resource
+    private TagService tagService;
 
     @Resource
     private TransactionTemplate transactionTemplate;
@@ -138,7 +161,21 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         } else {
             uploadPathPrefix = String.format("space/%s", spaceId);
         }
-        UploadPictureResult uploadPictureResult = fileManager.uploadPicture(multipartFile, uploadPathPrefix);
+        // 个人累计上传额度校验(300MB)与单张大小校验(普通用户 20MB,管理员 50MB):
+        // 管理员两项都不受限
+        // 先做便宜的大小/额度预检,避免大文件白白传到 COS
+        boolean isAdmin = userService.isAdmin(loginUser);
+        long currentUserTotalSize = isAdmin ? 0L : this.getUserUploadTotalSize(loginUser.getId());
+        long oldPicSizeForQuota = oldPicture != null && oldPicture.getPicSize() != null
+                ? oldPicture.getPicSize() : 0L;
+        long newFileSize = multipartFile == null ? 0L : multipartFile.getSize();
+        long maxSingleFileSize = isAdmin ? 50L * 1024 * 1024 : 20L * 1024 * 1024;
+        ThrowUtils.throwIf(newFileSize > maxSingleFileSize,
+                ErrorCode.PARAMS_ERROR,
+                isAdmin ? "单张图片大小不能超过 50MB" : "单张图片大小不能超过 20MB");
+        ThrowUtils.throwIf(!isAdmin && currentUserTotalSize - oldPicSizeForQuota + newFileSize > USER_UPLOAD_MAX_SIZE,
+                ErrorCode.OPERATION_ERROR, "个人累计上传空间不足");
+        UploadPictureResult uploadPictureResult = fileManager.uploadPicture(multipartFile, uploadPathPrefix, isAdmin);
         // 构造要入库的图片信息
         Picture picture = new Picture();
         picture.setSpaceId(spaceId);
@@ -160,9 +197,13 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
                 picture.setIntroduction(pictureUploadRequest.getIntroduction());
             }
             if (StrUtil.isNotBlank(pictureUploadRequest.getCategory())) {
-                picture.setCategory(pictureUploadRequest.getCategory());
+                // 分类必须来自管理员配置的分类列表
+                validCategory(pictureUploadRequest.getCategory());
+                picture.setCategory(pictureUploadRequest.getCategory().trim());
             }
             if (CollUtil.isNotEmpty(pictureUploadRequest.getTags())) {
+                // 标签必须来自管理员配置的标签列表
+                validTags(pictureUploadRequest.getTags());
                 picture.setTags(JSONUtil.toJsonStr(pictureUploadRequest.getTags()));
             }
         }
@@ -172,6 +213,12 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
             picture.setId(pictureId);
             picture.setEditTime(new Date());
         }
+        // 用上传后的真实大小(压缩后的 picSize)做最终额度校验(管理员不受限):
+        // 预检用的是原始文件大小,这里用落库后的 picSize 兜底,避免大图预检通过、实际入库超限
+        long finalPicSizeForQuota = picture.getPicSize() == null ? 0L : picture.getPicSize();
+        long newUserTotalSize = currentUserTotalSize - oldPicSizeForQuota + finalPicSizeForQuota;
+        ThrowUtils.throwIf(!isAdmin && newUserTotalSize > USER_UPLOAD_MAX_SIZE,
+                ErrorCode.OPERATION_ERROR, "个人累计上传空间不足");
         // 填充审核参数
         fillReviewParams(picture, loginUser);
         // 开启事务,保存图片 + 更新空间额度
@@ -179,6 +226,9 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         Long finalPictureId = pictureId;
         Long finalOldSpaceId = oldPicture != null ? oldPicture.getSpaceId() : null;
         Long finalOldPicSize = oldPicture != null ? oldPicture.getPicSize() : null;
+        Space finalSpace = finalSpaceId == null ? null : spaceService.getById(finalSpaceId);
+        Long finalMaxCount = finalSpace == null ? null : finalSpace.getMaxCount();
+        Long finalMaxSize = finalSpace == null ? null : finalSpace.getMaxSize();
         transactionTemplate.execute(status -> {
             // 保存或更新图片
             boolean result = this.saveOrUpdate(picture);
@@ -193,13 +243,18 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
                             .update();
                     ThrowUtils.throwIf(!release, ErrorCode.OPERATION_ERROR, "额度释放失败");
                 }
-                // 计入新额度
+                // 计入新额度:新增上传时把额度校验下推到 UPDATE 的 WHERE 条件,
+                // 并发场景下由数据库行锁保证不会超卖
+                boolean isNewUpload = finalPictureId == null;
+                long picSize = picture.getPicSize() == null ? 0L : picture.getPicSize();
                 boolean update = spaceService.lambdaUpdate()
                         .eq(Space::getId, finalSpaceId)
-                        .setSql("totalSize = totalSize + " + picture.getPicSize())
+                        .lt(isNewUpload, Space::getTotalCount, finalMaxCount)
+                        .le(isNewUpload, Space::getTotalSize, (finalMaxSize == null ? Long.MAX_VALUE : finalMaxSize) - picSize)
+                        .setSql("totalSize = totalSize + " + picSize)
                         .setSql("totalCount = totalCount + 1")
                         .update();
-                ThrowUtils.throwIf(!update, ErrorCode.OPERATION_ERROR, "额度更新失败");
+                ThrowUtils.throwIf(!update, ErrorCode.OPERATION_ERROR, "空间额度不足或更新失败");
             }
             return picture;
         });
@@ -208,6 +263,17 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
             fileManager.deletePictureObject(oldPicture.getUrl());
         }
         return PictureVO.objToVo(picture);
+    }
+
+    /**
+     * 获取用户累计已上传图片总大小(包含回收站中的逻辑删除图片,物理删除后才释放)
+     */
+    private long getUserUploadTotalSize(Long userId) {
+        if (userId == null) {
+            return 0L;
+        }
+        Long total = baseMapper.sumPictureSizeByUserId(userId);
+        return total == null ? 0L : total;
     }
 
     /**
@@ -227,7 +293,7 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         Picture oldPicture = this.getById(pictureId);
         ThrowUtils.throwIf(oldPicture == null, ErrorCode.NOT_FOUND_ERROR);
         // 服务端权限校验: 公共图库仅本人或管理员可删除,空间图片按真实空间成员角色
-        // (不再依赖 @SaSpaceCheckPermission 注解,防止请求体上下文污染)
+        // (统一由服务端查库判定,不依赖请求体上下文)
         this.checkPictureDeletePermission(oldPicture, loginUser);
         // 逻辑删除,进入回收站(额度继续占用,恢复时无需重新校验)
         boolean result = this.removeById(pictureId);
@@ -479,6 +545,8 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         Long id = picture.getId();
         String url = picture.getUrl();
         String introduction = picture.getIntroduction();
+        String category = picture.getCategory();
+        String tagsJson = picture.getTags();
         // 修改数据时,id 不能为空,有参数则校验
         ThrowUtils.throwIf(ObjUtil.isNull(id), ErrorCode.PARAMS_ERROR, "id 不能为空");
         if (StrUtil.isNotBlank(url)) {
@@ -486,6 +554,49 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         }
         if (StrUtil.isNotBlank(introduction)) {
             ThrowUtils.throwIf(introduction.length() > 800, ErrorCode.PARAMS_ERROR, "简介过长");
+        }
+        // 分类必须来自管理员配置的分类列表
+        if (StrUtil.isNotBlank(category)) {
+            validCategory(category);
+        }
+        // 标签必须来自管理员配置的标签列表
+        if (StrUtil.isNotBlank(tagsJson) && !"null".equals(tagsJson.trim())) {
+            List<String> tags;
+            try {
+                tags = JSONUtil.toList(tagsJson, String.class);
+            } catch (Exception e) {
+                throw new BusinessException(ErrorCode.PARAMS_ERROR, "标签格式错误");
+            }
+            if (CollUtil.isNotEmpty(tags)) {
+                validTags(tags);
+            }
+        }
+    }
+
+    /**
+     * 校验分类:必须存在于管理员配置的分类表中
+     */
+    private void validCategory(String category) {
+        String name = category == null ? "" : category.trim();
+        ThrowUtils.throwIf(StrUtil.isBlank(name), ErrorCode.PARAMS_ERROR, "分类名称不能为空");
+        ThrowUtils.throwIf(name.length() > MAX_TAXONOMY_NAME_LENGTH, ErrorCode.PARAMS_ERROR, "分类名称过长");
+        boolean exists = categoryService.listNames().contains(name);
+        ThrowUtils.throwIf(!exists, ErrorCode.PARAMS_ERROR, "分类「" + name + "」不存在,请从已配置的分类中选择");
+    }
+
+    /**
+     * 校验标签:数量不超过上限,且每个标签都必须存在于管理员配置的标签表中
+     */
+    private void validTags(List<String> tags) {
+        ThrowUtils.throwIf(tags.size() > MAX_TAG_COUNT, ErrorCode.PARAMS_ERROR,
+                "最多只能选择 " + MAX_TAG_COUNT + " 个标签");
+        List<String> allowedTags = tagService.listNames();
+        for (String tag : tags) {
+            String name = tag == null ? "" : tag.trim();
+            ThrowUtils.throwIf(StrUtil.isBlank(name), ErrorCode.PARAMS_ERROR, "标签名称不能为空");
+            ThrowUtils.throwIf(name.length() > MAX_TAXONOMY_NAME_LENGTH, ErrorCode.PARAMS_ERROR, "标签名称过长");
+            ThrowUtils.throwIf(!allowedTags.contains(name), ErrorCode.PARAMS_ERROR,
+                    "标签「" + name + "」不存在,请从已配置的标签中选择");
         }
     }
     @Override
@@ -583,7 +694,9 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         // JSON数组查询(tags存JSON字符串,如 ["风景","治愈"])
         if (CollUtil.isNotEmpty(tags)) {
             for (String tag : tags) {
-                queryWrapper.like("tags", "\"" + tag + "\"");
+                // 转义 LIKE 通配符与引号,避免用户输入 % _ " 导致误匹配
+                String escapedTag = escapeLike(tag).replace("\"", "\\\"");
+                queryWrapper.like("tags", "\"" + escapedTag + "\"");
             }
         }
         // 排序:仅允许白名单字段参与排序,防止 SQL 注入

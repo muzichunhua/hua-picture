@@ -24,7 +24,6 @@ public class SaTokenConfigure implements WebMvcConfigurer {
     @PostConstruct
     public void rewriteSaStrategy() {
         // 重写 Sa-Token 的注解处理器,增加注解合并功能
-        // (自定义 @SaSpaceCheckPermission 通过 @AliasFor 组合 @SaCheckPermission,需要合并注解才能解析)
         SaAnnotationStrategy.instance.getAnnotation = (element, annotationClass) ->
                 AnnotatedElementUtils.getMergedAnnotation(element, annotationClass);
     }

@@ -1,6 +1,7 @@
 package com.example.huapicturebackend.controller;
 
 import cn.hutool.core.bean.BeanUtil;
+import cn.hutool.core.util.RandomUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.extra.servlet.JakartaServletUtil;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
@@ -15,12 +16,15 @@ import com.example.huapicturebackend.exception.ErrorCode;
 import com.example.huapicturebackend.exception.ThrowUtils;
 import com.example.huapicturebackend.model.dto.user.*;
 import com.example.huapicturebackend.model.entity.User;
+import com.example.huapicturebackend.model.enums.UserRoleEnum;
 import com.example.huapicturebackend.model.vo.CaptchaVO;
 import com.example.huapicturebackend.model.vo.LoginUserVO;
 import com.example.huapicturebackend.model.vo.UserVO;
 import com.example.huapicturebackend.service.CaptchaService;
 import com.example.huapicturebackend.service.EmailCodeService;
 import com.example.huapicturebackend.service.UserService;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.web.bind.annotation.*;
 
 import jakarta.annotation.Resource;
@@ -29,6 +33,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/user")
+@Slf4j
 public class UserController {
 
     @Resource
@@ -114,20 +119,39 @@ public class UserController {
     }
     /**
      * 添加用户
+     * <p>
+     * 不再使用固定弱密码:创建时生成随机初始密码并写入日志(由管理员转交用户),
+     * 同时校验账号唯一性与角色合法性,避免管理员误建脏数据。
      */
     @PostMapping("/add")
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
     public BaseResponse<Long> userAdd(@RequestBody UserAddRequest userAddRequest) {
-        ThrowUtils.throwIf(userAddRequest==null, ErrorCode.PARAMS_ERROR);
+        ThrowUtils.throwIf(userAddRequest == null, ErrorCode.PARAMS_ERROR);
+        String userAccount = userAddRequest.getUserAccount();
+        ThrowUtils.throwIf(StrUtil.isBlank(userAccount), ErrorCode.PARAMS_ERROR, "账号不能为空");
+        ThrowUtils.throwIf(userAccount.length() > 16, ErrorCode.PARAMS_ERROR, "账号长度不能超过16位");
+        // 角色合法性校验:未传默认普通用户
+        String userRole = StrUtil.isBlank(userAddRequest.getUserRole())
+                ? UserRoleEnum.USER.getValue() : userAddRequest.getUserRole();
+        ThrowUtils.throwIf(UserRoleEnum.getEnumByValue(userRole) == null,
+                ErrorCode.PARAMS_ERROR, "用户角色不存在");
+        // 账号唯一性校验(数据库唯一索引兜底并发场景)
+        long existCount = userService.lambdaQuery().eq(User::getUserAccount, userAccount).count();
+        ThrowUtils.throwIf(existCount > 0, ErrorCode.PARAMS_ERROR, "账号已存在");
         User user = new User();
         BeanUtil.copyProperties(userAddRequest, user);
-        // 默认密码
-        final String DEFAULT_PASSWORD = "123456";
-         String encryptPassword = userService.getEncryptPassword(DEFAULT_PASSWORD);
-         user.setUserPassword(encryptPassword);
-         // 保存用户
-         boolean result = userService.save(user);
-         ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR);
+        user.setUserRole(userRole);
+        // 随机初始密码(12 位),仅输出到日志供管理员转交
+        String initPassword = RandomUtil.randomString(12);
+        user.setUserPassword(userService.getEncryptPassword(initPassword));
+        boolean result;
+        try {
+            result = userService.save(user);
+        } catch (DuplicateKeyException e) {
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "账号已存在");
+        }
+        ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR);
+        log.warn("管理员创建用户成功, id={}, 账号={}, 初始密码={}", user.getId(), userAccount, initPassword);
         return ResultUtils.success(user.getId());
     }
     /**
@@ -232,6 +256,7 @@ public class UserController {
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
     public BaseResponse<Page<UserVO>> ListUserVOByPage(@RequestBody UserQueryRequest userQueryRequest) {
        ThrowUtils.throwIf(userQueryRequest==null, ErrorCode.PARAMS_ERROR);
+       userQueryRequest.normalizePageParams();
        long pageNum = userQueryRequest.getPageNum();
        long pageSize = userQueryRequest.getPageSize();
         Page<User> userPage = userService.page(new Page<>(pageNum, pageSize),userService.getQueryWrapper(userQueryRequest));

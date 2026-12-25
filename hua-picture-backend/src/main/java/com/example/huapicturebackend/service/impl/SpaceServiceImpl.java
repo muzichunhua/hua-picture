@@ -29,6 +29,7 @@ import com.example.huapicturebackend.service.SpaceUserService;
 import com.example.huapicturebackend.service.UserService;
 import org.springframework.beans.BeanUtils;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -111,9 +112,12 @@ public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space>
             throw new BusinessException(ErrorCode.NO_AUTH_ERROR, "无权限创建指定级别的空间");
         }
         // 4. 控制同一用户只能创建一个私有空间、以及一个团队空间
-        String lock = String.valueOf(userId).intern();
-        synchronized (lock) {
-            Long newSpaceId = transactionTemplate.execute(status -> {
+        // 依赖数据库唯一索引 uk_userId_spaceType_active(userId, spaceType, activeFlag) 兜底并发,
+        // 仅约束未删除的空间(软删除的行 activeFlag 为 NULL,不占用唯一约束)
+        // 不再使用 JVM 内 synchronized(多实例部署无效且 intern 字符串池有内存压力)
+        Long newSpaceId;
+        try {
+            newSpaceId = transactionTemplate.execute(status -> {
                 // 判断是否已有空间
                 boolean exists = this.lambdaQuery()
                         .eq(Space::getUserId, userId)
@@ -136,8 +140,11 @@ public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space>
                 // 返回新写入的数据 id
                 return space.getId();
             });
-            return Optional.ofNullable(newSpaceId).orElse(-1L);
+        } catch (DuplicateKeyException e) {
+            // 并发场景下由唯一索引兜底,统一返回友好提示
+            throw new BusinessException(ErrorCode.OPERATION_ERROR, "每个用户每类空间只能创建一个");
         }
+        return Optional.ofNullable(newSpaceId).orElse(-1L);
     }
 
     @Override

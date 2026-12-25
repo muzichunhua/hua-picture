@@ -5,11 +5,10 @@ import cn.hutool.core.util.ObjUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.json.JSONUtil;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.example.huapicturebackend.exception.BusinessException;
 import com.example.huapicturebackend.exception.ErrorCode;
 import com.example.huapicturebackend.exception.ThrowUtils;
-import com.example.huapicturebackend.mapper.SpaceMapper;
+import com.example.huapicturebackend.manager.auth.SpaceUserAuthManager;
 import com.example.huapicturebackend.model.dto.space.analyze.SpaceAnalyzeRequest;
 import com.example.huapicturebackend.model.dto.space.analyze.SpaceCategoryAnalyzeRequest;
 import com.example.huapicturebackend.model.dto.space.analyze.SpaceRankAnalyzeRequest;
@@ -43,8 +42,7 @@ import java.util.stream.Collectors;
 * @createDate 2026-11-04
 */
 @Service
-public class SpaceAnalyzeServiceImpl extends ServiceImpl<SpaceMapper, Space>
-    implements SpaceAnalyzeService {
+public class SpaceAnalyzeServiceImpl implements SpaceAnalyzeService {
 
     @Resource
     private UserService userService;
@@ -54,6 +52,9 @@ public class SpaceAnalyzeServiceImpl extends ServiceImpl<SpaceMapper, Space>
 
     @Resource
     private PictureService pictureService;
+
+    @Resource
+    private SpaceUserAuthManager spaceUserAuthManager;
 
     @Override
     public SpaceUsageAnalyzeResponse getSpaceUsageAnalyze(SpaceUsageAnalyzeRequest spaceUsageAnalyzeRequest, User loginUser) {
@@ -203,6 +204,8 @@ public class SpaceAnalyzeServiceImpl extends ServiceImpl<SpaceMapper, Space>
         Long userId = spaceUserAnalyzeRequest.getUserId();
         queryWrapper.eq(ObjUtil.isNotNull(userId), "userId", userId);
         // 补充分析维度:每日、每周、每月
+        // 注意:DATE_FORMAT/YEARWEEK 在 createTime 上无法走索引,数据量大时较慢;
+        // 当前按空间维度过滤后数据量可控,后续可考虑预聚合表
         String timeDimension = spaceUserAnalyzeRequest.getTimeDimension();
         if (StrUtil.isBlank(timeDimension)) {
             // 不传默认按天统计
@@ -246,9 +249,12 @@ public class SpaceAnalyzeServiceImpl extends ServiceImpl<SpaceMapper, Space>
 
         // 构造查询条件
         QueryWrapper<Space> queryWrapper = new QueryWrapper<>();
+        // topN 限制在 1~100,防止传入超大值拖出全表
+        int topN = spaceRankAnalyzeRequest.getTopN() == null ? 10 : spaceRankAnalyzeRequest.getTopN();
+        topN = Math.max(1, Math.min(topN, 100));
         queryWrapper.select("id", "spaceName", "userId", "totalSize")
                 .orderByDesc("totalSize")
-                .last("limit " + spaceRankAnalyzeRequest.getTopN()); // 取前 N 名
+                .last("limit " + topN); // 取前 N 名
 
         // 查询并封装结果
         return spaceService.list(queryWrapper);
@@ -256,6 +262,9 @@ public class SpaceAnalyzeServiceImpl extends ServiceImpl<SpaceMapper, Space>
 
     /**
      * 校验空间分析权限
+     * <p>
+     * 口径与空间查看权限保持一致(系统管理员 / 私有空间本人 / 团队空间成员均可分析自己的空间),
+     * 避免出现"能看空间却不能看分析"的不一致。
      *
      * @param spaceAnalyzeRequest 分析请求
      * @param loginUser           登录用户
@@ -267,12 +276,12 @@ public class SpaceAnalyzeServiceImpl extends ServiceImpl<SpaceMapper, Space>
         if (queryAll || queryPublic) {
             ThrowUtils.throwIf(!userService.isAdmin(loginUser), ErrorCode.NO_AUTH_ERROR);
         } else {
-            // 分析特定空间,仅本人或管理员可以访问
+            // 分析特定空间:管理员 / 私有空间本人 / 团队空间成员可访问(与空间查看权限一致)
             Long spaceId = spaceAnalyzeRequest.getSpaceId();
             ThrowUtils.throwIf(spaceId == null, ErrorCode.PARAMS_ERROR);
             Space space = spaceService.getById(spaceId);
             ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
-            spaceService.checkSpaceAuth(loginUser, space);
+            spaceUserAuthManager.checkSpaceViewPermission(space, loginUser);
         }
     }
 

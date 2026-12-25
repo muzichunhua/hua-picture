@@ -7,6 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import com.example.huapicturebackend.common.BaseResponse;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -39,6 +40,15 @@ public class GlobalExceptionHandler {
     public BaseResponse<?> handleBadRequestException(Exception e) {
         log.warn("BadRequest: {}", e.getMessage());
         return ResultUtils.fail(ErrorCode.PARAMS_ERROR.getCode(), ErrorCode.PARAMS_ERROR.getMessage());
+    }
+
+    /**
+     * 上传文件超过 Spring 配置大小限制:返回友好提示而不是"系统错误"
+     */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public BaseResponse<?> handleMaxUploadSizeExceededException(MaxUploadSizeExceededException e) {
+        log.warn("UploadSizeExceeded: {}", e.getMessage());
+        return ResultUtils.fail(ErrorCode.PARAMS_ERROR.getCode(), "文件大小超出限制,请压缩后重试");
     }
 
     /**

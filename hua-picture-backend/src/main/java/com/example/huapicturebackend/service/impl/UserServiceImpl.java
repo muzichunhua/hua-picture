@@ -10,6 +10,7 @@ import com.example.huapicturebackend.constant.UserConstant;
 import com.example.huapicturebackend.exception.BusinessException;
 import com.example.huapicturebackend.exception.ErrorCode;
 import com.example.huapicturebackend.exception.ThrowUtils;
+import com.example.huapicturebackend.manager.ClientIpUtils;
 import com.example.huapicturebackend.manager.PasswordHasher;
 import com.example.huapicturebackend.manager.auth.StpKit;
 import com.example.huapicturebackend.model.dto.user.UserQueryRequest;
@@ -172,37 +173,44 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
 
     @Override
     public User getLoginUser(HttpServletRequest request) {
-        // 判断用户是否登录(使用 getSession(false),避免匿名请求生成 JSESSIONID 会话)
-        HttpSession session = request.getSession(false);
-        Object loginUser = session == null ? null : session.getAttribute(UserConstant.IS_LOGIN);
-        User currentUser = (User) loginUser;
-        if (currentUser == null || currentUser.getId() == null || currentUser.getId() <= 0) {
+        // 统一以 Sa-Token 为准:先看 Sa-Token 是否已登录,再回查数据库拿到最新用户信息。
+        // 不再直接信任 HttpSession 里的 User 快照(角色变更/封禁等不会立即反映)。
+        Object loginId = StpKit.SPACE.getLoginIdDefaultNull();
+        if (loginId == null) {
             log.info("用户未登录");
             throw new BusinessException(ErrorCode.NOT_LOGIN_ERROR);
         }
-        Long userId = currentUser.getId();
-        currentUser = this.getById(userId);
-        if (currentUser == null) {
+        Long userId;
+        try {
+            userId = Long.valueOf(String.valueOf(loginId));
+        } catch (NumberFormatException e) {
+            log.info("用户未登录(登录标识异常)");
+            throw new BusinessException(ErrorCode.NOT_LOGIN_ERROR);
+        }
+        User currentUser = this.getById(userId);
+        if (currentUser == null || currentUser.getId() == null || currentUser.getId() <= 0) {
             log.info("用户不存在");
             throw new BusinessException(ErrorCode.NOT_LOGIN_ERROR);
-
         }
         return currentUser;
-
     }
 
     @Override
     public boolean userLogout(HttpServletRequest request) {
-        // 判断用户是否登录(使用 getSession(false),避免匿名请求生成会话)
+        // 未登录直接返回失败;注销时同时清理 Sa-Token 与 Session 兼容态
+        Object loginId = StpKit.SPACE.getLoginIdDefaultNull();
         HttpSession session = request.getSession(false);
-        Object loginUser = session == null ? null : session.getAttribute(UserConstant.IS_LOGIN);
-        if (loginUser == null) {
+        boolean hadSessionLogin = session != null
+                && session.getAttribute(UserConstant.IS_LOGIN) != null;
+        if (loginId == null && !hadSessionLogin) {
             throw new BusinessException(ErrorCode.OPERATION_ERROR);
         }
-        // 标记登录状态为false
-        session.removeAttribute(UserConstant.IS_LOGIN);
-        // 清除 Sa-Token 登录态
+        // 清除 Sa-Token 登录态(主判据)
         StpKit.SPACE.logout();
+        // 清理 Session 中的登录快照(兼容旧数据,不再作为鉴权依据)
+        if (session != null) {
+            session.removeAttribute(UserConstant.IS_LOGIN);
+        }
         return true;
     }
 
@@ -228,7 +236,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         if (userPassword.length() > 64){
             throw new BusinessException(ErrorCode.PARAMS_ERROR,"密码长度必须在64位以内");
         }
-        String clientIp = resolveClientIp(request);
+        String clientIp = ClientIpUtils.resolveClientIp(request);
         // IP 级限流:防止攻击者每换一个账号试 3 次(密码喷洒)绕过按账号的验证码阈值
         String ipFailKey = "login:ip:fail:" + clientIp;
         String ipFailCountStr = stringRedisTemplate.opsForValue().get(ipFailKey);
@@ -285,12 +293,12 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         }
         // 登录成功:清除账号失败计数(IP 计数保留,持续累计可识别集中试错)
         stringRedisTemplate.delete(failKey);
-        // 标记登录状态;登录成功后更换 Session ID,防止会话固定攻击
+        // 标记登录状态:统一以 Sa-Token 为准;Session 仅保留兼容快照,
+        // 登录成功后更换 Session ID,防止会话固定攻击
         HttpSession session = request.getSession(true);
         request.changeSessionId();
         session.setAttribute(UserConstant.IS_LOGIN, user);
-        // 记录用户登录态到 Sa-Token,便于空间鉴权时使用
-        // (注意保证该用户信息与 Session 中的信息过期时间一致)
+        // 记录用户登录态到 Sa-Token(主判据),便于空间鉴权与后续统一鉴权使用
         StpKit.SPACE.login(user.getId());
         StpKit.SPACE.getSession().set(UserConstant.USER_LOGIN_STATE, user);
 
@@ -298,41 +306,6 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
     }
 
     /**
-     * 解析客户端真实 IP(用于登录 IP 级限流)
-     * <p>
-     * 生产环境经 Nginx 反代,{@code getRemoteAddr()} 拿到的是 127.0.0.1,
-     * 因此优先使用 Nginx 设置的 X-Real-IP / X-Forwarded-For 第一段。
-     * 仅当请求来自本机反代时才信任这些头,防止客户端直接伪造。
-     */
-    private static String resolveClientIp(HttpServletRequest request) {
-        String remoteAddr = request.getRemoteAddr();
-        boolean fromTrustedProxy = "127.0.0.1".equals(remoteAddr) || "0:0:0:0:0:0:0:1".equals(remoteAddr)
-                || "::1".equals(remoteAddr);
-        if (fromTrustedProxy) {
-            // Nginx 的 proxy_set_header X-Real-IP $remote_addr 直接写入真实客户端地址,不可被客户端伪造
-            String realIp = request.getHeader("X-Real-IP");
-            if (StrUtil.isNotBlank(realIp)) {
-                return realIp.trim();
-            }
-            // X-Forwarded-For 形如 "客户端伪造值, 真实客户端, 代理",取最右侧一段才是可信的客户端地址
-            String forwarded = request.getHeader("X-Forwarded-For");
-            if (StrUtil.isNotBlank(forwarded)) {
-                String[] parts = forwarded.split(",");
-                return parts[parts.length - 1].trim();
-            }
-        }
-        return remoteIpFallback(remoteAddr);
-    }
-
-    private static String remoteIpFallback(String remoteAddr) {
-        return StrUtil.isBlank(remoteAddr) ? "unknown" : remoteAddr;
-    }
-
-
-
-
-
-     /**
      * 获取登录用户VO
      * @param user 用户
      * @return 登录用户VO

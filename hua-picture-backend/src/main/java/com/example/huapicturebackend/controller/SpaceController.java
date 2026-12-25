@@ -146,6 +146,7 @@ public class SpaceController {
     @PostMapping("/list/page")
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
     public BaseResponse<Page<Space>> listSpaceByPage(@RequestBody SpaceQueryRequest spaceQueryRequest) {
+        spaceQueryRequest.normalizePageParams();
         long current = spaceQueryRequest.getPageNum();
         long size = spaceQueryRequest.getPageSize();
         // 查询数据库
@@ -164,6 +165,7 @@ public class SpaceController {
     public BaseResponse<Page<SpaceVO>> listSpaceVOByPage(@RequestBody SpaceQueryRequest spaceQueryRequest,
                                                          HttpServletRequest request) {
         User loginUser = userService.getLoginUser(request);
+        spaceQueryRequest.normalizePageParams();
         long current = spaceQueryRequest.getPageNum();
         long size = spaceQueryRequest.getPageSize();
         // 限制爬虫

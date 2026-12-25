@@ -56,4 +56,31 @@ public interface PictureMapper extends BaseMapper<Picture> {
      * @param ids 图片 id 列表
      */
     int deletePhysicalByIds(@Param("ids") List<Long> ids);
+
+    /**
+     * 统计某用户已上传图片的总大小(包含回收站中的逻辑删除图片,物理删除后才释放)
+     *
+     * @param userId 用户 id
+     */
+    Long sumPictureSizeByUserId(@Param("userId") Long userId);
+
+    /**
+     * 分类改名:同步更新所有图片(含回收站中的逻辑删除图片)的 category
+     */
+    int renameCategory(@Param("oldCategory") String oldCategory, @Param("newCategory") String newCategory);
+
+    /**
+     * 删除分类:把使用该分类的所有图片(含回收站)的 category 置空
+     */
+    int clearCategory(@Param("category") String category);
+
+    /**
+     * 按标签片段查询候选图片(含回收站中的逻辑删除图片),返回 id 与 tags
+     */
+    List<Picture> listByTagsLike(@Param("pattern") String pattern);
+
+    /**
+     * 更新图片的 tags JSON 字符串(绕过逻辑删除过滤,分类标签同步专用)
+     */
+    int updateTagsRaw(@Param("id") Long id, @Param("tags") String tags);
 }

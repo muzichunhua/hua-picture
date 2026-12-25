@@ -1,6 +1,5 @@
 package com.example.huapicturebackend.service;
 
-import com.baomidou.mybatisplus.extension.service.IService;
 import com.example.huapicturebackend.model.dto.space.analyze.SpaceCategoryAnalyzeRequest;
 import com.example.huapicturebackend.model.dto.space.analyze.SpaceRankAnalyzeRequest;
 import com.example.huapicturebackend.model.dto.space.analyze.SpaceSizeAnalyzeRequest;
@@ -22,7 +21,7 @@ import java.util.List;
 * @description 空间分析Service
 * @createDate 2026-11-04
 */
-public interface SpaceAnalyzeService extends IService<Space> {
+public interface SpaceAnalyzeService {
 
     /**
      * 获取空间资源使用分析

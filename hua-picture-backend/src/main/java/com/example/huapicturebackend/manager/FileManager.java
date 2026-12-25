@@ -25,6 +25,16 @@ import java.util.List;
 @Slf4j
 public class FileManager {
 
+    /**
+     * 单张图片最大 20MB
+     */
+    private static final long MAX_FILE_SIZE = 20 * 1024 * 1024L;
+
+    /**
+     * 管理员单张图片最大 50MB(不受 20MB 限制)
+     */
+    private static final long ADMIN_MAX_FILE_SIZE = 50 * 1024 * 1024L;
+
     @Resource
     private CosClientConfig cosClientConfig;
 
@@ -32,15 +42,27 @@ public class FileManager {
     private CosManager cosManager;
 
     /**
-     * 上传图片
+     * 上传图片(普通用户单张不超过 20MB)
      *
      * @param multipartFile    文件
      * @param uploadPathPrefix 上传路径前缀
      * @return
      */
     public UploadPictureResult uploadPicture(MultipartFile multipartFile, String uploadPathPrefix) {
+        return uploadPicture(multipartFile, uploadPathPrefix, false);
+    }
+
+    /**
+     * 上传图片
+     *
+     * @param multipartFile    文件
+     * @param uploadPathPrefix 上传路径前缀
+     * @param isAdmin          是否管理员(管理员单张上限放宽到 50MB)
+     * @return
+     */
+    public UploadPictureResult uploadPicture(MultipartFile multipartFile, String uploadPathPrefix, boolean isAdmin) {
         // 校验图片
-        validPicture(multipartFile);
+        validPicture(multipartFile, isAdmin);
         // 图片上传地址
         String uuid = RandomUtil.randomString(16);
         String originFilename = multipartFile.getOriginalFilename();
@@ -104,21 +126,69 @@ public class FileManager {
     }
 
     /**
-     * 校验文件
+     * 校验文件(普通用户单张不超过 20MB)
      *
      * @param multipartFile multipart 文件
      */
     public void validPicture(MultipartFile multipartFile) {
+        validPicture(multipartFile, false);
+    }
+
+    /**
+     * 校验文件
+     *
+     * @param multipartFile multipart 文件
+     * @param isAdmin       是否管理员(管理员单张上限放宽到 50MB)
+     */
+    public void validPicture(MultipartFile multipartFile, boolean isAdmin) {
         ThrowUtils.throwIf(multipartFile == null, ErrorCode.PARAMS_ERROR, "文件不能为空");
-        // 1. 校验文件大小
+        // 1. 校验文件大小(管理员单张上限放宽到 50MB)
         long fileSize = multipartFile.getSize();
-        final long ONE_M = 1024 * 1024L;
-        ThrowUtils.throwIf(fileSize > 2 * ONE_M, ErrorCode.PARAMS_ERROR, "文件大小不能超过 2M");
+        long maxSize = isAdmin ? ADMIN_MAX_FILE_SIZE : MAX_FILE_SIZE;
+        ThrowUtils.throwIf(fileSize > maxSize, ErrorCode.PARAMS_ERROR,
+                isAdmin ? "单张图片大小不能超过 50MB" : "单张图片大小不能超过 20MB");
         // 2. 校验文件后缀
         String fileSuffix = FileUtil.getSuffix(multipartFile.getOriginalFilename());
+        if (fileSuffix != null) {
+            fileSuffix = fileSuffix.toLowerCase();
+        }
         // 允许上传的文件后缀
         final List<String> ALLOW_FORMAT_LIST = Arrays.asList("jpeg", "jpg", "png", "webp");
-        ThrowUtils.throwIf(!ALLOW_FORMAT_LIST.contains(fileSuffix), ErrorCode.PARAMS_ERROR, "文件类型错误");
+        ThrowUtils.throwIf(fileSuffix == null || !ALLOW_FORMAT_LIST.contains(fileSuffix),
+                ErrorCode.PARAMS_ERROR, "文件类型错误");
+        // 3. 校验文件内容魔数,防止伪造后缀的恶意文件被上传到 COS
+        ThrowUtils.throwIf(!isAllowedImageMagic(multipartFile),
+                ErrorCode.PARAMS_ERROR, "文件内容不是合法的图片格式");
+    }
+
+    /**
+     * 通过文件头魔数判断是否为合法的 jpg / png / webp 图片
+     */
+    private boolean isAllowedImageMagic(MultipartFile multipartFile) {
+        byte[] header = new byte[12];
+        try (java.io.InputStream in = multipartFile.getInputStream()) {
+            int read = in.read(header);
+            if (read < 4) {
+                return false;
+            }
+        } catch (java.io.IOException e) {
+            log.error("读取上传文件头失败", e);
+            return false;
+        }
+        // JPEG: FF D8 FF
+        if ((header[0] & 0xFF) == 0xFF && (header[1] & 0xFF) == 0xD8 && (header[2] & 0xFF) == 0xFF) {
+            return true;
+        }
+        // PNG: 89 50 4E 47 0D 0A 1A 0A
+        if ((header[0] & 0xFF) == 0x89 && header[1] == 0x50 && header[2] == 0x4E && header[3] == 0x47) {
+            return true;
+        }
+        // WEBP: RIFF....WEBP
+        if (header[0] == 'R' && header[1] == 'I' && header[2] == 'F' && header[3] == 'F'
+                && header[8] == 'W' && header[9] == 'E' && header[10] == 'B' && header[11] == 'P') {
+            return true;
+        }
+        return false;
     }
 
     /**

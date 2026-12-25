@@ -19,7 +19,8 @@ public class PasswordHasher {
     private static final int BCRYPT_STRENGTH = 10;
 
     /**
-     * 历史 MD5 固定盐,仅用于校验并升级存量老密码
+     * 历史 MD5 固定盐,仅用于校验并升级存量老密码。
+     * 等所有存量 MD5 密码在登录后自动升级为 BCrypt(或强制重置密码)完成后,可删除该常量与兼容逻辑。
      */
     private static final String LEGACY_SALT = "lihua";
 

@@ -12,9 +12,11 @@ import com.example.huapicturebackend.constant.UserConstant;
 import com.example.huapicturebackend.exception.BusinessException;
 import com.example.huapicturebackend.exception.ErrorCode;
 import com.example.huapicturebackend.exception.ThrowUtils;
+import com.example.huapicturebackend.manager.PictureCacheManager;
 import com.example.huapicturebackend.manager.SearchRateLimiter;
 import com.example.huapicturebackend.manager.FileManager;
 import com.example.huapicturebackend.manager.auth.SpaceUserAuthManager;
+import com.example.huapicturebackend.manager.auth.StpKit;
 import com.example.huapicturebackend.manager.auth.model.SpaceUserPermissionConstant;
 import com.example.huapicturebackend.model.dto.picture.*;
 import com.example.huapicturebackend.model.entity.Picture;
@@ -23,11 +25,11 @@ import com.example.huapicturebackend.model.entity.User;
 import com.example.huapicturebackend.model.enums.PictureReviewStatusEnum;
 import com.example.huapicturebackend.model.vo.PictureTagCategory;
 import com.example.huapicturebackend.model.vo.PictureVO;
+import com.example.huapicturebackend.service.CategoryService;
 import com.example.huapicturebackend.service.SpaceService;
+import com.example.huapicturebackend.service.TagService;
 import com.example.huapicturebackend.service.UserService;
 import com.example.huapicturebackend.service.PictureService;
-import com.github.benmanes.caffeine.cache.Cache;
-import com.github.benmanes.caffeine.cache.Caffeine;
 import org.springframework.beans.BeanUtils;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
@@ -37,11 +39,8 @@ import org.springframework.web.multipart.MultipartFile;
 
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpSession;
-import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
-import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 @RestController
@@ -65,47 +64,23 @@ public class PictureController {
     @Resource
     private SearchRateLimiter searchRateLimiter;
 
-    /**
-     * 本地缓存caffeine缓存
-     */
-    private final Cache<String, String> LOCAL_CACHE =
-            Caffeine.newBuilder().initialCapacity(1024)
-                    .maximumSize(10000L)
-                    // 缓存 5 分钟移除
-                    .expireAfterWrite(java.time.Duration.ofMinutes(5))
-                    .build();
+    @Resource
+    private CategoryService categoryService;
+
+    @Resource
+    private TagService tagService;
+
+    @Resource
+    private PictureCacheManager pictureCacheManager;
 
     /**
-     * 搜索结果本地缓存
-     * <p>
-     * 与列表缓存分开:搜索词组合近乎无限,若沿用 5 分钟 + 1 万条的上限会挤掉正常列表缓存。
-     * 这里用更小的容量和更短的 TTL(30 秒),只吃掉"同一热词被反复搜"的重复流量,
-     * 不追求长尾命中。
+     * 获取分类与标签选项(由管理员在后台「分类标签」中配置)
      */
-    private final Cache<String, String> SEARCH_CACHE =
-            Caffeine.newBuilder().initialCapacity(256)
-                    .maximumSize(2000L)
-                    .expireAfterWrite(java.time.Duration.ofSeconds(30))
-                    .build();
-
-    /** 搜索缓存 TTL(秒),与 SEARCH_CACHE 保持一致 */
-    private static final long SEARCH_CACHE_SECONDS = 30;
-
-    /** 搜索结果缓存 key 前缀 */
-    private static final String SEARCH_CACHE_PREFIX = "searchPictureVOByPage:";
-
-    /** 搜索总数缓存 key 前缀:翻页时可跳过 COUNT 查询 */
-    private static final String SEARCH_TOTAL_PREFIX = "searchPictureTotal:";
-
-
-
     @GetMapping("/tag_category")
     public BaseResponse<PictureTagCategory> listPictureTagCategory() {
         PictureTagCategory pictureTagCategory = new PictureTagCategory();
-        List<String> tagList = Arrays.asList("热门", "搞笑", "生活", "高清", "艺术", "校园", "背景", "简历", "创意");
-        List<String> categoryList = Arrays.asList("模板", "电商", "表情包", "素材", "海报");
-        pictureTagCategory.setTagList(tagList);
-        pictureTagCategory.setCategoryList(categoryList);
+        pictureTagCategory.setTagList(tagService.listNames());
+        pictureTagCategory.setCategoryList(categoryService.listNames());
         return ResultUtils.success(pictureTagCategory);
     }
 
@@ -114,7 +89,7 @@ public class PictureController {
      * <p>
      * 权限校验在服务端完成: 空间图片要求当前用户在真实空间权限列表中含 picture:upload;
      * 公共图库上传允许所有登录用户(与原有逻辑一致)。
-     * 不再依赖 @SaSpaceCheckPermission 读取请求体,防止上下文污染绕过。
+     * 不依赖任何读取请求体的鉴权注解,防止上下文污染绕过。
      */
     @PostMapping("/upload")
     public BaseResponse<PictureVO> uploadPicture(
@@ -132,14 +107,14 @@ public class PictureController {
         }
         PictureVO pictureVO = pictureService.uploadPicture(multipartFile, pictureUploadRequest, loginUser);
         // 上传后清缓存(新图过审上架后立即可见)
-        clearPictureListCache();
+        pictureCacheManager.clearListCache();
         return ResultUtils.success(pictureVO);
     }
 
     /**
      * 删除图片
      * <p>
-     * 服务端根据图片真实归属校验权限,不依赖 @SaSpaceCheckPermission 读取请求体。
+     * 服务端根据图片真实归属校验权限,不依赖任何读取请求体的鉴权注解。
      */
     @PostMapping("/delete")
     public BaseResponse<Boolean> deletePicture(@RequestBody DeleteRequest deleteRequest, HttpServletRequest request) {
@@ -152,7 +127,7 @@ public class PictureController {
         pictureService.checkPicturePermission(picture, loginUser, SpaceUserPermissionConstant.PICTURE_DELETE);
         pictureService.deletePicture(deleteRequest.getId(), loginUser);
         // 删除后清缓存,公开列表立即消失
-        clearPictureListCache();
+        pictureCacheManager.clearListCache();
         return ResultUtils.success(true);
     }
     /**
@@ -183,7 +158,7 @@ public class PictureController {
         boolean result = pictureService.updateById(picture);
         ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR);
         // 更新后清缓存
-        clearPictureListCache();
+        pictureCacheManager.clearListCache();
         return ResultUtils.success(true);
     }
     /**
@@ -224,6 +199,7 @@ public class PictureController {
     @PostMapping("/list/page")
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
     public BaseResponse<Page<Picture>> listPictureByPage(@RequestBody PictureQueryRequest pictureQueryRequest) {
+        pictureQueryRequest.normalizePageParams();
         long current = pictureQueryRequest.getPageNum();
         long size = pictureQueryRequest.getPageSize();
         // 查询数据库
@@ -238,6 +214,7 @@ public class PictureController {
     @PostMapping("/list/page/vo")
     public BaseResponse<Page<PictureVO>> listPictureVOByPage(@RequestBody PictureQueryRequest pictureQueryRequest,
                                                              HttpServletRequest request) {
+        pictureQueryRequest.normalizePageParams();
         long current = pictureQueryRequest.getPageNum();
         long size = pictureQueryRequest.getPageSize();
         // 限制爬虫
@@ -246,10 +223,18 @@ public class PictureController {
         Long spaceId = pictureQueryRequest.getSpaceId();
         if (spaceId == null) {
             // 公开图库:默认只展示已过审;登录用户查看自己的作品时不限审核状态(待审核/拒绝的也能看到)
-            HttpSession session = request.getSession(false);
-            Object loginUserObj = session == null ? null : session.getAttribute(UserConstant.IS_LOGIN);
-            if (loginUserObj == null
-                    || !((User) loginUserObj).getId().equals(pictureQueryRequest.getUserId())) {
+            // 统一以 Sa-Token 登录态 + 查库结果为准,不再信任 HttpSession 里的 User 快照
+            Object loginId = StpKit.SPACE.getLoginIdDefaultNull();
+            boolean isSelfQuery = false;
+            if (loginId != null && pictureQueryRequest.getUserId() != null) {
+                try {
+                    isSelfQuery = Long.valueOf(String.valueOf(loginId))
+                            .equals(pictureQueryRequest.getUserId());
+                } catch (NumberFormatException ignored) {
+                    // 登录标识异常按未登录处理
+                }
+            }
+            if (!isSelfQuery) {
                 pictureQueryRequest.setReviewStatus(PictureReviewStatusEnum.PASS.getValue());
             }
             // 只查询公共图库(spaceId 为 null)的数据
@@ -278,6 +263,7 @@ public class PictureController {
     @PostMapping("/list/page/vo/cache")
     public BaseResponse<Page<PictureVO>> listPictureVOByPageWithCache(@RequestBody PictureQueryRequest pictureQueryRequest,
                                                                       HttpServletRequest request) {
+        pictureQueryRequest.normalizePageParams();
         long current = pictureQueryRequest.getPageNum();
         long size = pictureQueryRequest.getPageSize();
         // 限制爬虫
@@ -300,7 +286,7 @@ public class PictureController {
         String hashKey = DigestUtils.md5DigestAsHex(queryCondition.getBytes());
         String cacheKey = "listPictureVOByPage:" + hashKey;
         // 1. 查询本地缓存（Caffeine）
-        String cachedValue = LOCAL_CACHE.getIfPresent(cacheKey);
+        String cachedValue = pictureCacheManager.getLocal(cacheKey);
         if (cachedValue != null) {
             return ResultUtils.success(parseCachedPage(cachedValue));
         }
@@ -310,7 +296,7 @@ public class PictureController {
         cachedValue = valueOps.get(cacheKey);
         if (cachedValue != null) {
             // 如果命中 Redis，存入本地缓存并返回
-            LOCAL_CACHE.put(cacheKey, cachedValue);
+            pictureCacheManager.putLocal(cacheKey, cachedValue);
             return ResultUtils.success(parseCachedPage(cachedValue));
         }
 
@@ -322,7 +308,7 @@ public class PictureController {
         // 4. 更新缓存
         String cacheValue = JSONUtil.toJsonStr(pictureVOPage);
         // 更新本地缓存
-        LOCAL_CACHE.put(cacheKey, cacheValue);
+        pictureCacheManager.putLocal(cacheKey, cacheValue);
         // 更新 Redis 缓存，设置过期时间为 5 分钟
         valueOps.set(cacheKey, cacheValue, 5, TimeUnit.MINUTES);
 
@@ -344,11 +330,11 @@ public class PictureController {
     private Page<PictureVO> listSearchResult(PictureQueryRequest pictureQueryRequest,
                                              HttpServletRequest request,
                                              long current, long size) {
-        String cacheKey = SEARCH_CACHE_PREFIX
+        String cacheKey = PictureCacheManager.SEARCH_CACHE_PREFIX
                 + DigestUtils.md5DigestAsHex(JSONUtil.toJsonStr(pictureQueryRequest).getBytes());
 
         // 1. 本地缓存
-        String cachedValue = SEARCH_CACHE.getIfPresent(cacheKey);
+        String cachedValue = pictureCacheManager.getSearch(cacheKey);
         if (cachedValue != null) {
             return parseCachedPage(cachedValue);
         }
@@ -356,7 +342,7 @@ public class PictureController {
         ValueOperations<String, String> valueOps = stringRedisTemplate.opsForValue();
         cachedValue = valueOps.get(cacheKey);
         if (cachedValue != null) {
-            SEARCH_CACHE.put(cacheKey, cachedValue);
+            pictureCacheManager.putSearch(cacheKey, cachedValue);
             return parseCachedPage(cachedValue);
         }
 
@@ -378,13 +364,13 @@ public class PictureController {
         } else {
             // 首次查询(或总数已过期)顺带刷新总数缓存
             valueOps.set(searchTotalKey(pictureQueryRequest),
-                    String.valueOf(pictureVOPage.getTotal()), SEARCH_CACHE_SECONDS, TimeUnit.SECONDS);
+                    String.valueOf(pictureVOPage.getTotal()), PictureCacheManager.SEARCH_CACHE_SECONDS, TimeUnit.SECONDS);
         }
 
         // 4. 写缓存
         String resultValue = JSONUtil.toJsonStr(pictureVOPage);
-        SEARCH_CACHE.put(cacheKey, resultValue);
-        valueOps.set(cacheKey, resultValue, SEARCH_CACHE_SECONDS, TimeUnit.SECONDS);
+        pictureCacheManager.putSearch(cacheKey, resultValue);
+        valueOps.set(cacheKey, resultValue, PictureCacheManager.SEARCH_CACHE_SECONDS, TimeUnit.SECONDS);
         return pictureVOPage;
     }
 
@@ -406,7 +392,7 @@ public class PictureController {
     private static String searchTotalKey(PictureQueryRequest request) {
         PictureQueryRequest normalized = JSONUtil.toBean(JSONUtil.toJsonStr(request), PictureQueryRequest.class);
         normalized.setPageNum(1);
-        return SEARCH_TOTAL_PREFIX
+        return PictureCacheManager.SEARCH_TOTAL_PREFIX
                 + DigestUtils.md5DigestAsHex(JSONUtil.toJsonStr(normalized).getBytes());
     }
 
@@ -416,8 +402,8 @@ public class PictureController {
      * 编辑图片（给用户使用）
      * <p>
      * 安全校验: 权限完全由服务端根据图片 id 查库判定(公共图库仅本人或管理员,
-     * 空间图片按真实空间成员角色),不再依赖 @SaSpaceCheckPermission 读取请求体,
-     * 防止请求体注入 spaceUser 伪造管理员权限。
+     * 空间图片按真实空间成员角色),不再依赖任何读取请求体的鉴权注解,
+     * 防止请求体注入伪造管理员权限。
      */
     @PostMapping("/edit")
     public BaseResponse<Boolean> editPicture(@RequestBody PictureEditRequest pictureEditRequest, HttpServletRequest request) {
@@ -448,7 +434,7 @@ public class PictureController {
         boolean result = pictureService.updateById(picture);
         ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR);
         // 编辑后清缓存
-        clearPictureListCache();
+        pictureCacheManager.clearListCache();
         return ResultUtils.success(true);
     }
 
@@ -460,7 +446,7 @@ public class PictureController {
         User loginUser = userService.getLoginUser(request);
         pictureService.doPictureReview(pictureReviewRequest, loginUser);
         // 审核后清缓存,通过的新图立即可见
-        clearPictureListCache();
+        pictureCacheManager.clearListCache();
         return ResultUtils.success(true);
     }
 
@@ -484,7 +470,7 @@ public class PictureController {
         User loginUser = userService.getLoginUser(request);
         pictureService.restorePicture(deleteRequest.getId(), loginUser);
         // 恢复的公共图片重新可见,清缓存
-        clearPictureListCache();
+        pictureCacheManager.clearListCache();
         return ResultUtils.success(true);
     }
 
@@ -499,20 +485,6 @@ public class PictureController {
         User loginUser = userService.getLoginUser(request);
         pictureService.permanentDeletePicture(deleteRequest.getId(), loginUser);
         return ResultUtils.success(true);
-    }
-
-    /**
-     * 清空图片列表缓存(本地 Caffeine + Redis)
-     * <p>
-     * 写操作(上传/编辑/更新/删除/审核)后调用,保证公开列表立即可见最新数据;
-     * 缓存 key 前缀为 listPictureVOByPage:,按前缀清空即可。
-     */
-    private void clearPictureListCache() {
-        LOCAL_CACHE.invalidateAll();
-        Set<String> keys = stringRedisTemplate.keys("listPictureVOByPage:*");
-        if (keys != null && !keys.isEmpty()) {
-            stringRedisTemplate.delete(keys);
-        }
     }
 
 }

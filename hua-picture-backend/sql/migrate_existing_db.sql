@@ -128,6 +128,57 @@ FROM information_schema.STATISTICS
 WHERE TABLE_SCHEMA = 'hua_picture' AND TABLE_NAME = 'space' AND INDEX_NAME = 'idx_spaceType');
 PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
+SET @sql = (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE `space` ADD COLUMN `activeFlag` tinyint GENERATED ALWAYS AS (IF(`isDelete` = 0, 1, NULL)) VIRTUAL COMMENT ''未删除=1,已删除=NULL'' AFTER `spaceType`',
+    'SELECT ''space.activeFlag 已存在,跳过''')
+FROM information_schema.COLUMNS
+WHERE TABLE_SCHEMA = 'hua_picture' AND TABLE_NAME = 'space' AND COLUMN_NAME = 'activeFlag');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- 历史重复空间去重:同一用户同一类型存在多条未删除空间时,
+-- 保留图片最多的一条(并列取最新),其余标记为已删除(仅逻辑删除,不物理删数据)
+DROP TEMPORARY TABLE IF EXISTS tmp_space_keep;
+CREATE TEMPORARY TABLE tmp_space_keep
+(
+    id bigint primary key
+);
+INSERT INTO tmp_space_keep (id)
+SELECT t.id
+FROM (
+    SELECT x.id,
+           ROW_NUMBER() OVER (PARTITION BY x.userId, x.spaceType ORDER BY x.picCount DESC, x.id DESC) AS rn
+    FROM (
+        SELECT sp.id, sp.userId, sp.spaceType,
+               (SELECT COUNT(*) FROM picture p WHERE p.spaceId = sp.id AND p.isDelete = 0) AS picCount
+        FROM `space` sp
+        WHERE sp.isDelete = 0
+    ) x
+) t
+WHERE t.rn = 1;
+
+UPDATE `space` s
+    LEFT JOIN tmp_space_keep k ON k.id = s.id
+SET s.isDelete = 1
+WHERE s.isDelete = 0
+  AND k.id IS NULL;
+DROP TEMPORARY TABLE IF EXISTS tmp_space_keep;
+
+-- 旧的唯一索引只约束 (userId, spaceType),会把软删除的空间也算进去,
+-- 导致删除空间后无法重建;若已存在则先删掉,统一换成只约束未删除空间的新索引
+SET @sql = (SELECT IF(COUNT(*) > 0,
+    'ALTER TABLE `space` DROP INDEX `uk_userId_spaceType`',
+    'SELECT ''uk_userId_spaceType 不存在,跳过''')
+FROM information_schema.STATISTICS
+WHERE TABLE_SCHEMA = 'hua_picture' AND TABLE_NAME = 'space' AND INDEX_NAME = 'uk_userId_spaceType');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @sql = (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE `space` ADD UNIQUE KEY `uk_userId_spaceType_active` (`userId`, `spaceType`, `activeFlag`)',
+    'SELECT ''uk_userId_spaceType_active 已存在,跳过''')
+FROM information_schema.STATISTICS
+WHERE TABLE_SCHEMA = 'hua_picture' AND TABLE_NAME = 'space' AND INDEX_NAME = 'uk_userId_spaceType_active');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
 -- ------------------------------------------------------------
 -- 4. space_user 表(若不存在则创建,已存在跳过)
 -- ------------------------------------------------------------
@@ -143,3 +194,51 @@ CREATE TABLE IF NOT EXISTS `space_user`
     INDEX idx_spaceId (spaceId),
     INDEX idx_userId (userId)
 ) comment '空间用户关联' collate = utf8mb4_unicode_ci;
+
+-- ------------------------------------------------------------
+-- 5. 分类 / 标签字典表(若不存在则创建,已存在跳过)
+--    管理员可在后台自由增删改,图片仍以名称字符串存储,
+--    改名/删除时由后端同步更新 picture 表
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `category`
+(
+    id         bigint auto_increment comment 'id' primary key,
+    name       varchar(64)                        not null comment '分类名称',
+    sortOrder  int      default 0                 not null comment '排序值（越小越靠前）',
+    createTime datetime default CURRENT_TIMESTAMP not null comment '创建时间',
+    updateTime datetime default CURRENT_TIMESTAMP not null on update CURRENT_TIMESTAMP comment '更新时间',
+    UNIQUE KEY uk_name (name)
+) comment '图片分类' collate = utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `tag`
+(
+    id         bigint auto_increment comment 'id' primary key,
+    name       varchar(64)                        not null comment '标签名称',
+    sortOrder  int      default 0                 not null comment '排序值（越小越靠前）',
+    createTime datetime default CURRENT_TIMESTAMP not null comment '创建时间',
+    updateTime datetime default CURRENT_TIMESTAMP not null on update CURRENT_TIMESTAMP comment '更新时间',
+    UNIQUE KEY uk_name (name)
+) comment '图片标签' collate = utf8mb4_unicode_ci;
+
+-- 种子数据:原先硬编码在 PictureController 里的默认分类 / 标签(同名跳过)
+INSERT IGNORE INTO `category` (name, sortOrder) VALUES
+    ('模板', 10), ('电商', 20), ('表情包', 30), ('素材', 40), ('海报', 50);
+
+INSERT IGNORE INTO `tag` (name, sortOrder) VALUES
+    ('热门', 10), ('搞笑', 20), ('生活', 30), ('高清', 40), ('艺术', 50),
+    ('校园', 60), ('背景', 70), ('简历', 80), ('创意', 90);
+
+-- 兜底:把现有图片上已经使用、但不在种子列表里的分类 / 标签补进字典表,
+-- 避免历史数据在编辑时因为不在选项列表里而无法保存
+INSERT IGNORE INTO `category` (name, sortOrder)
+SELECT DISTINCT TRIM(category), 100
+FROM picture
+WHERE category IS NOT NULL
+  AND TRIM(category) <> '';
+
+INSERT IGNORE INTO `tag` (name, sortOrder)
+SELECT DISTINCT jt.tag, 100
+FROM picture p
+         JOIN JSON_TABLE(p.tags, '$[*]' COLUMNS (tag VARCHAR(64) PATH '$')) jt
+WHERE p.tags IS NOT NULL
+  AND JSON_VALID(p.tags);

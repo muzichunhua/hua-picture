@@ -15,12 +15,12 @@ public class StpKit {
     public static final String SPACE_TYPE = "space";
 
     /**
-     * 默认原生会话对象,项目中目前没使用到
+     * 默认原生会话对象(未使用)
      */
     public static final StpLogic DEFAULT = StpUtil.stpLogic;
 
     /**
-     * Space 会话对象,管理用户登录态、空间权限认证
+     * Space 会话对象,作为项目统一的登录态判据(登录、注销、获取登录用户 ID)
      */
     public static final StpLogic SPACE = new StpLogic(SPACE_TYPE);
 }

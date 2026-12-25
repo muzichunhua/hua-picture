@@ -99,11 +99,16 @@ create table if not exists space
     updateTime datetime default CURRENT_TIMESTAMP not null on update CURRENT_TIMESTAMP comment '更新时间',
     isDelete   tinyint  default 0                 not null comment '是否删除',
     spaceType  int      default 0                 not null comment '空间类型：0-私有 1-团队',
+    -- 未删除标记:isDelete=0 时为 1,已删除为 NULL
+    -- MySQL 唯一索引允许多个 NULL,因此软删除的空间不占用唯一约束,删除后可以重新创建同类型空间
+    activeFlag tinyint  generated always as (if(isDelete = 0, 1, null)) virtual comment '未删除=1,已删除=NULL',
     -- 索引设计
     INDEX idx_userId (userId),        -- 提升基于用户的查询效率
     INDEX idx_spaceName (spaceName),  -- 提升基于空间名称的查询效率
     INDEX idx_spaceLevel (spaceLevel),-- 提升按空间级别查询的效率
-    INDEX idx_spaceType (spaceType)   -- 提升按空间类型查询的效率
+    INDEX idx_spaceType (spaceType),  -- 提升按空间类型查询的效率
+    -- 每用户每类空间唯一:并发创建时由数据库兜底(业务规则:一个私有空间 + 一个团队空间),仅约束未删除的空间
+    UNIQUE KEY uk_userId_spaceType_active (userId, spaceType, activeFlag)
 ) comment '空间' collate = utf8mb4_unicode_ci;
 
 -- ============================================================
@@ -122,3 +127,40 @@ create table if not exists space_user
     INDEX idx_spaceId (spaceId),                    -- 提升按空间查询的性能
     INDEX idx_userId (userId)                       -- 提升按用户查询的性能
 ) comment '空间用户关联' collate = utf8mb4_unicode_ci;
+
+-- ============================================================
+-- 图片分类表(管理员在后台自定义配置)
+-- ============================================================
+create table if not exists `category`
+(
+    id         bigint auto_increment comment 'id' primary key,
+    name       varchar(64)                        not null comment '分类名称',
+    sortOrder  int      default 0                 not null comment '排序值（越小越靠前）',
+    createTime datetime default CURRENT_TIMESTAMP not null comment '创建时间',
+    updateTime datetime default CURRENT_TIMESTAMP not null on update CURRENT_TIMESTAMP comment '更新时间',
+    UNIQUE KEY uk_name (name)
+) comment '图片分类' collate = utf8mb4_unicode_ci;
+
+-- ============================================================
+-- 图片标签表(管理员在后台自定义配置)
+-- ============================================================
+create table if not exists `tag`
+(
+    id         bigint auto_increment comment 'id' primary key,
+    name       varchar(64)                        not null comment '标签名称',
+    sortOrder  int      default 0                 not null comment '排序值（越小越靠前）',
+    createTime datetime default CURRENT_TIMESTAMP not null comment '创建时间',
+    updateTime datetime default CURRENT_TIMESTAMP not null on update CURRENT_TIMESTAMP comment '更新时间',
+    UNIQUE KEY uk_name (name)
+) comment '图片标签' collate = utf8mb4_unicode_ci;
+
+-- ------------------------------------------------------------
+-- 默认分类 / 标签种子数据(可重复执行,已有同名记录自动跳过)
+-- 之后可在「管理后台 -> 分类标签」中自由增删改
+-- ------------------------------------------------------------
+INSERT IGNORE INTO `category` (name, sortOrder) VALUES
+    ('模板', 10), ('电商', 20), ('表情包', 30), ('素材', 40), ('海报', 50);
+
+INSERT IGNORE INTO `tag` (name, sortOrder) VALUES
+    ('热门', 10), ('搞笑', 20), ('生活', 30), ('高清', 40), ('艺术', 50),
+    ('校园', 60), ('背景', 70), ('简历', 80), ('创意', 90);

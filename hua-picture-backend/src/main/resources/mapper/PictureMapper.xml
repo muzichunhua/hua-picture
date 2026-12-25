@@ -53,4 +53,39 @@
         </foreach>
     </delete>
 
+    <!-- 个人上传总量统计:不过滤 isDelete,回收站中的图片仍计入,物理删除后才释放 -->
+    <select id="sumPictureSizeByUserId" resultType="java.lang.Long">
+        SELECT COALESCE(SUM(picSize), 0)
+        FROM picture
+        WHERE userId = #{userId}
+    </select>
+
+    <!-- 分类改名:同步所有图片(含回收站) -->
+    <update id="renameCategory">
+        UPDATE picture
+        SET category = #{newCategory}
+        WHERE category = #{oldCategory}
+    </update>
+
+    <!-- 删除分类:清空所有图片上的该分类(含回收站) -->
+    <update id="clearCategory">
+        UPDATE picture
+        SET category = NULL
+        WHERE category = #{category}
+    </update>
+
+    <!-- 按标签片段查询候选图片(含回收站),用于标签改名/删除同步 -->
+    <select id="listByTagsLike" resultType="com.example.huapicturebackend.model.entity.Picture">
+        SELECT id, tags
+        FROM picture
+        WHERE tags LIKE #{pattern}
+    </select>
+
+    <!-- 更新 tags 原始 JSON 字符串(绕过逻辑删除过滤) -->
+    <update id="updateTagsRaw">
+        UPDATE picture
+        SET tags = #{tags}
+        WHERE id = #{id}
+    </update>
+
 </mapper>

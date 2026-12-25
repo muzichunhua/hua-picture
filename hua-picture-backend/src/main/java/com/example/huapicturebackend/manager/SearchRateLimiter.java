@@ -49,7 +49,7 @@ public class SearchRateLimiter {
         if (!enabled) {
             return true;
         }
-        String clientIp = resolveClientIp(request);
+        String clientIp = ClientIpUtils.resolveClientIp(request);
         String counterKey = "searchRate:" + clientIp;
         try {
             Long count = stringRedisTemplate.opsForValue().increment(counterKey);
@@ -63,23 +63,5 @@ public class SearchRateLimiter {
             log.warn("搜索限流器不可用,本次请求放行: {}", e.getMessage());
             return true;
         }
-    }
-
-    /**
-     * 解析客户端真实 IP
-     * <p>
-     * 生产环境若位于反向代理之后,{@link HttpServletRequest#getRemoteAddr()} 拿到的是
-     * 代理的地址,所有用户会共用一个限流额度,因此优先读取 X-Forwarded-For 的第一段。
-     */
-    private static String resolveClientIp(HttpServletRequest request) {
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (StrUtil.isNotBlank(forwarded)) {
-            return forwarded.split(",")[0].trim();
-        }
-        String realIp = request.getHeader("X-Real-IP");
-        if (StrUtil.isNotBlank(realIp)) {
-            return realIp.trim();
-        }
-        return request.getRemoteAddr();
     }
 }
