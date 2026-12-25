@@ -1,5 +1,5 @@
 <template>
-  <a-card title="图片大小分段分析" :loading="loading">
+  <a-card class="frosted-panel" title="图片大小分段分析" :loading="loading">
     <a-empty v-if="!dataList.length" description="暂无数据" />
     <div v-else class="bar-list">
       <div v-for="item in dataList" :key="item.sizeRange" class="bar-row">
@@ -78,20 +78,20 @@ watchEffect(fetchData)
   flex-shrink: 0;
   width: 90px;
   text-align: right;
-  color: #595959;
+  color: var(--mist);
 }
 
 .bar-track {
   flex: 1;
   height: 14px;
-  background: #f0f0f0;
+  background: var(--line);
   border-radius: 7px;
   overflow: hidden;
 }
 
 .bar-fill {
   height: 100%;
-  background: #fac858;
+  background: var(--ochre);
   border-radius: 7px;
   transition: width 0.4s ease;
 }
@@ -99,7 +99,7 @@ watchEffect(fetchData)
 .bar-value {
   flex-shrink: 0;
   min-width: 60px;
-  color: #8c8c8c;
+  color: var(--mist);
   font-size: 12px;
 }
 </style>

@@ -1,7 +1,7 @@
 <template>
   <div id="user-layout">
     <!-- 一张卡片:品牌故事与表单同处一面,不再分栏割裂 -->
-    <a-card class="auth-card" :bordered="false">
+    <a-card class="auth-card frosted-panel" :bordered="false" v-pointer-glow>
       <div class="card-head">
         <RouterLink to="/" class="brand">
           <img class="brand-logo" src="@/assets/logo.jpg" alt="logo" />
@@ -77,9 +77,25 @@ import BrandMountains from '@/components/BrandMountains.vue'
   max-width: 100%;
   border-radius: 16px;
   border: 1px solid var(--line);
-  background: var(--paper);
-  box-shadow: 0 24px 64px rgba(34, 48, 58, 0.07);
+  background: var(--panel-bg);
+  box-shadow: none;
+  overflow: hidden;
   animation: cardIn 0.6s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+
+/* 登录卡片:极淡的绢面聚光,只跟精细指针 */
+.auth-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: calc(var(--glow-active, 0) * 0.5);
+  background: radial-gradient(
+    320px circle at var(--glow-x, 50%) var(--glow-y, 50%),
+    rgba(46, 95, 143, 0.045),
+    transparent 70%
+  );
+  transition: opacity 0.5s ease;
 }
 
 @keyframes cardIn {
@@ -254,6 +270,10 @@ import BrandMountains from '@/components/BrandMountains.vue'
 @media (prefers-reduced-motion: reduce) {
   .auth-card {
     animation: none;
+  }
+
+  .auth-card::after {
+    display: none;
   }
 }
 </style>

@@ -10,10 +10,10 @@
     <!-- 私有空间 -->
     <h2 class="section-title">私有空间</h2>
     <div v-if="privateSpace" class="space-card-row">
-      <a-card hoverable class="space-card" @click="goSpace(privateSpace.id)">
+      <a-card hoverable class="space-card frosted-panel" @click="goSpace(privateSpace.id)">
         <div class="space-card-head">
           <span class="space-card-name">{{ privateSpace.spaceName }}</span>
-          <a-tag color="blue">{{ SPACE_TYPE_MAP[privateSpace.spaceType ?? 0] }}</a-tag>
+          <a-tag color="#2e5f8f">{{ SPACE_TYPE_MAP[privateSpace.spaceType ?? 0] }}</a-tag>
         </div>
         <div class="space-card-usage">
           大小:{{ formatSize(privateSpace.totalSize) }} / {{ formatSize(privateSpace.maxSize) }}
@@ -23,7 +23,7 @@
         </div>
       </a-card>
     </div>
-    <a-card v-else class="space-card" @click="router.push('/space/add')">
+    <a-card v-else class="space-card frosted-panel" @click="router.push('/space/add')">
       <div class="space-card-empty">
         <PictureOutlined />
         <span>还没有私有空间,点击创建</span>
@@ -37,12 +37,12 @@
         v-for="item in teamSpaceList"
         :key="item.id"
         hoverable
-        class="space-card"
+        class="space-card frosted-panel"
         @click="goSpace(item.spaceId)"
       >
         <div class="space-card-head">
           <span class="space-card-name">{{ item.space?.spaceName }}</span>
-          <a-tag color="purple">{{ SPACE_ROLE_MAP[item.spaceRole ?? 'viewer'] }}</a-tag>
+          <a-tag color="#2e5f8f">{{ SPACE_ROLE_MAP[item.spaceRole ?? 'viewer'] }}</a-tag>
         </div>
         <div class="space-card-usage">创建者:{{ item.space?.user?.userName || '佚名' }}</div>
         <div class="space-card-usage">
@@ -50,7 +50,7 @@
         </div>
       </a-card>
     </div>
-    <a-card v-else class="space-card" @click="router.push('/space/add?type=1')">
+    <a-card v-else class="space-card frosted-panel" @click="router.push('/space/add?type=1')">
       <div class="space-card-empty">
         <TeamOutlined />
         <span>还没有团队空间,点击创建</span>
@@ -132,6 +132,10 @@ const goSpace = (id?: number) => {
 }
 
 .page-header h1 {
+
+  font-family: var(--font-display);
+  letter-spacing: 0.04em;
+  color: var(--ink);
   font-size: 22px;
   font-weight: 600;
 }
@@ -165,7 +169,7 @@ const goSpace = (id?: number) => {
 }
 
 .space-card-usage {
-  color: #8c8c8c;
+  color: var(--mist);
   font-size: 13px;
   margin-top: 4px;
 }
@@ -175,7 +179,7 @@ const goSpace = (id?: number) => {
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  color: #8c8c8c;
+  color: var(--mist);
   font-size: 14px;
   padding: 8px 0;
 }

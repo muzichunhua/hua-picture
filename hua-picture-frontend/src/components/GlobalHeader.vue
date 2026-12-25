@@ -1,13 +1,18 @@
 <template>
   <div id="global-header" class="global-header">
     <!-- 左侧:logo + 品牌名,固定不收缩 -->
-    <RouterLink to="/" class="logo">
+    <RouterLink to="/" v-pointer-glow class="logo">
       <img class="logo-mark" src="@/assets/logo.jpg" alt="logo" />
       <span class="logo-text">华图</span>
     </RouterLink>
 
     <!-- 中间:菜单,自适应剩余宽度;放不下时 antd 自动折叠成 "⋯" 下拉 -->
-    <a-menu v-model:selectedKeys="current" mode="horizontal" :items="items" class="header-menu" />
+    <a-menu
+      v-model:selectedKeys="current"
+      mode="horizontal"
+      :items="items"
+      class="header-menu glass-dock"
+    />
 
     <!-- 右侧:已登录显示用户信息,未登录显示登录按钮,固定不收缩 -->
     <a-dropdown v-if="loginUserStore.loginUser" :trigger="['click']" class="user-dropdown">
@@ -42,6 +47,7 @@
     </a-dropdown>
     <a-button
       v-else
+      v-magnetic
       type="primary"
       shape="round"
       class="login-btn"
@@ -187,7 +193,8 @@ const handleMenuClick = ({ key }: { key: string | number }) => {
 .header-menu {
   flex: 1 1 auto;
   min-width: 0;
-  align-self: stretch;
+  align-self: center;
+  height: 50px;
   justify-content: center;
   background: transparent;
   border-bottom: none;
@@ -195,7 +202,7 @@ const handleMenuClick = ({ key }: { key: string | number }) => {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   font-size: 16px;
-  line-height: 56px;
+  line-height: 50px;
 }
 
 /* 去掉选中项底部的 ink bar */
@@ -214,38 +221,51 @@ const handleMenuClick = ({ key }: { key: string | number }) => {
   top: 0;
   margin-top: 0;
   margin-inline: 3px;
-  padding-inline: 20px;
-  height: 100%;
+  padding-inline: 18px;
+  height: 38px;
+  line-height: 38px;
   display: inline-flex;
+  transform-origin: bottom center;
   align-items: center;
+  border: 1px solid transparent;
   border-radius: 980px; /* 胶囊 */
-  color: var(--ink);
+  color: var(--mist);
+  font-size: 14px;
   transition:
     background-color 0.25s ease,
-    color 0.25s ease;
+    border-color 0.25s ease,
+    color 0.25s ease,
+    transform 0.25s var(--ease-scroll);
 }
 
 /* 胶囊加宽后,图标和文字的间距也跟着放大 */
 .header-menu :deep(.ant-menu-item .anticon) {
-  margin-inline-end: 12px;
+  margin-inline-end: 8px;
 }
 
-/* 悬停:浅灰胶囊(含溢出折叠出的 "⋯" 子菜单标题) */
+/* 悬停:石青描边 + 微微上浮,与检索胶囊一致 */
 .header-menu :deep(.ant-menu-item:hover),
 .header-menu :deep(.ant-menu-submenu-title:hover) {
-  color: var(--ink);
-  background: rgba(0, 0, 0, 0.05);
+  color: var(--azure);
+  border-color: var(--azure);
+  background: rgba(255, 255, 255, 0.85);
+  transform: translateY(-4px) scale(1.06);
 }
 
 /* 选中:石青文字 + 淡青胶囊 */
 .header-menu :deep(.ant-menu-item-selected),
 .header-menu :deep(.ant-menu-submenu-selected > .ant-menu-submenu-title) {
   color: var(--azure);
+  border-color: var(--azure);
   background: var(--azure-soft);
+  font-weight: 500;
+  transform: translateY(-2px) scale(1.03);
 }
 
 .header-menu :deep(.ant-menu-item-selected:hover) {
   color: var(--azure);
-  background: rgba(46, 95, 143, 0.12);
+  border-color: var(--azure);
+  background: var(--azure-hover);
+  transform: translateY(-4px) scale(1.06);
 }
 </style>

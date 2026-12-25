@@ -279,7 +279,7 @@ const handleSubmit = async () => {
   width: 120px;
   height: 40px;
   border-radius: 6px;
-  border: 1px solid var(--line, #d9d9d9);
+  border: 1px solid var(--line, var(--line));
   cursor: pointer;
   flex-shrink: 0;
   object-fit: cover;

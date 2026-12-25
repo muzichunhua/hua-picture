@@ -1,5 +1,5 @@
 <template>
-  <a-card title="空间使用排行(仅管理员)" :loading="loading">
+  <a-card class="frosted-panel" title="空间使用排行(仅管理员)" :loading="loading">
     <a-empty v-if="!dataList.length" description="暂无空间数据" />
     <a-table
       v-else
@@ -59,14 +59,14 @@ watchEffect(fetchData)
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: #f0f0f0;
-  color: #8c8c8c;
+  background: var(--line);
+  color: var(--mist);
   font-size: 12px;
 }
 
 .rank-badge.top3 {
-  background: #ffd666;
-  color: #7a4f01;
+  background: var(--ochre);
+  color: var(--ink);
   font-weight: 600;
 }
 </style>

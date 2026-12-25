@@ -23,7 +23,16 @@ const theme = {
     colorSuccess: '#3e8e6e', // 石绿
     colorWarning: '#b07a4f', // 赭石
     colorBgLayout: '#f7f6f1', // 绢
-    borderRadius: 8,
+    colorBgContainer: 'rgba(255, 255, 255, 0.84)', // 磨砂绢面
+    colorBgElevated: 'rgba(255, 255, 255, 0.92)', // 浮层:下拉/弹窗
+    colorText: '#22303a', // 墨
+    colorTextSecondary: '#4c5d6b', // 黛
+    colorTextTertiary: '#4c5d6b',
+    colorBorder: '#e4e2da', // 线
+    colorBorderSecondary: 'rgba(228, 226, 218, 0.65)',
+    colorFillAlter: 'rgba(221, 229, 226, 0.32)',
+    colorFillSecondary: 'rgba(46, 95, 143, 0.08)',
+    borderRadius: 10,
   },
 }
 </script>

@@ -22,7 +22,7 @@
         />
         <!-- 登录后可下载原图 -->
         <div v-if="loginUserStore.loginUser" class="stage-actions">
-          <a-button :loading="downloading" @click="downloadPicture">
+          <a-button v-magnetic :loading="downloading" @click="downloadPicture">
             <template #icon><DownloadOutlined /></template>
             下载图片
           </a-button>
@@ -30,7 +30,7 @@
       </div>
 
       <!-- 信息区 -->
-      <aside class="picture-info">
+      <aside v-pointer-glow class="picture-info">
         <h1 class="picture-title">{{ picture.name || '未命名' }}</h1>
         <div class="picture-author">
           <a-avatar :size="36" :src="picture.user?.userAvatar">{{ authorText }}</a-avatar>
@@ -65,28 +65,37 @@
 
         <p v-if="picture.introduction" class="picture-intro">{{ picture.introduction }}</p>
 
-        <dl class="picture-meta">
-          <div class="meta-row">
-            <dt>尺寸</dt>
-            <dd>{{ picture.picWidth }} × {{ picture.picHeight }}</dd>
+        <!-- 原位展开:题签与详情在同一张绢面内平滑展开,关闭后缩回 -->
+        <div class="inplace-expand" :class="{ 'is-open': metaOpen }">
+          <div class="inplace-expand-inner">
+            <dl class="picture-meta">
+              <div class="meta-row">
+                <dt>尺寸</dt>
+                <dd>{{ picture.picWidth }} × {{ picture.picHeight }}</dd>
+              </div>
+              <div class="meta-row">
+                <dt>格式</dt>
+                <dd>{{ picture.picFormat || '-' }}</dd>
+              </div>
+              <div class="meta-row">
+                <dt>大小</dt>
+                <dd>{{ formatSize(picture.picSize) }}</dd>
+              </div>
+              <div class="meta-row">
+                <dt>上传时间</dt>
+                <dd>{{ formatTime(picture.createTime) }}</dd>
+              </div>
+              <div v-if="picture.editTime" class="meta-row">
+                <dt>最近编辑</dt>
+                <dd>{{ formatTime(picture.editTime) }}</dd>
+              </div>
+            </dl>
           </div>
-          <div class="meta-row">
-            <dt>格式</dt>
-            <dd>{{ picture.picFormat || '-' }}</dd>
-          </div>
-          <div class="meta-row">
-            <dt>大小</dt>
-            <dd>{{ formatSize(picture.picSize) }}</dd>
-          </div>
-          <div class="meta-row">
-            <dt>上传时间</dt>
-            <dd>{{ formatTime(picture.createTime) }}</dd>
-          </div>
-          <div v-if="picture.editTime" class="meta-row">
-            <dt>最近编辑</dt>
-            <dd>{{ formatTime(picture.editTime) }}</dd>
-          </div>
-        </dl>
+        </div>
+        <button type="button" class="meta-toggle" @click="metaOpen = !metaOpen">
+          {{ metaOpen ? '收起画卷参数' : '展开画卷参数' }}
+          <DownOutlined :class="{ flipped: metaOpen }" />
+        </button>
 
         <div v-if="canManage" class="picture-actions">
           <a-button @click="router.push(`/picture/${picture.id}/edit`)">
@@ -118,6 +127,7 @@ import { message } from 'ant-design-vue'
 import {
   ArrowLeftOutlined,
   DeleteOutlined,
+  DownOutlined,
   DownloadOutlined,
   EditOutlined,
   FileImageOutlined,
@@ -137,6 +147,7 @@ const loginUserStore = useLoginUserStore()
 const picture = ref<API.PictureVO | null>(null)
 const loading = ref(false)
 const downloading = ref(false)
+const metaOpen = ref(true)
 
 /** id 是雪花 Long,超出 JS 安全整数范围,必须按字符串原样传递(后端按 Long 解析) */
 const pictureId = computed(() => String(route.params.id))
@@ -276,9 +287,11 @@ onMounted(loadData)
   flex: 1;
   min-width: 0;
   padding: 12px;
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  background: var(--panel-bg);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
   text-align: center;
 }
 
@@ -306,6 +319,12 @@ onMounted(loadData)
 .picture-info {
   flex-shrink: 0;
   width: 340px;
+  padding: 20px;
+  background: var(--panel-bg);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
 }
 
 .picture-title {
@@ -382,9 +401,43 @@ onMounted(loadData)
 
 /* 尺寸等信息 */
 .picture-meta {
-  margin: 24px 0 0;
+  margin: 16px 0 0;
   padding-top: 16px;
   border-top: 1px solid var(--line);
+}
+
+.meta-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  padding: 5px 14px;
+  font-size: 13px;
+  font-family: var(--font-display);
+  letter-spacing: 0.04em;
+  color: var(--mist);
+  background: rgba(255, 255, 255, 0.82);
+  border: 1px solid var(--line);
+  border-radius: 980px;
+  cursor: pointer;
+  transition:
+    color 0.22s ease,
+    border-color 0.22s ease,
+    background-color 0.22s ease;
+}
+
+.meta-toggle:hover {
+  color: var(--azure);
+  border-color: var(--azure);
+  background: var(--azure-soft);
+}
+
+.meta-toggle .anticon {
+  transition: transform 0.3s var(--ease-scroll);
+}
+
+.meta-toggle .anticon.flipped {
+  transform: rotate(180deg);
 }
 
 .meta-row {

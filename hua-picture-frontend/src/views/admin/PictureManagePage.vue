@@ -1,5 +1,5 @@
 <template>
-  <div id="picture-manage-page">
+  <div id="picture-manage-page" class="admin-page">
     <!-- 管理后台子导航:用户管理 / 图片管理 -->
     <AdminNav />
 
@@ -10,13 +10,9 @@
     </header>
 
     <!-- 搜索区 -->
-    <a-card class="search-card">
+    <section class="search-bar frosted-panel">
       <a-form layout="inline" :model="searchParams" @finish="doSearch">
-        <a-form-item
-          label="ID"
-          name="id"
-          :rules="[{ pattern: /^\d+$/, message: 'ID 必须是数字' }]"
-        >
+        <a-form-item label="ID" name="id" :rules="[{ pattern: /^\d+$/, message: 'ID 必须是数字' }]">
           <a-input
             v-model:value="searchId"
             allow-clear
@@ -78,10 +74,10 @@
           </a-space>
         </a-form-item>
       </a-form>
-    </a-card>
+    </section>
 
     <!-- 图片列表 -->
-    <a-card>
+    <a-card class="frosted-panel">
       <div class="table-toolbar">
         <span class="table-title">图片列表</span>
         <a-button type="primary" @click="router.push('/upload')">
@@ -123,7 +119,9 @@
           </template>
           <template v-else-if="column.key === 'reviewStatus'">
             <a-tooltip :title="record.reviewMessage || undefined">
-              <a-tag :color="reviewStatusTag(record).color">{{ reviewStatusTag(record).text }}</a-tag>
+              <a-tag :color="reviewStatusTag(record).color">{{
+                reviewStatusTag(record).text
+              }}</a-tag>
             </a-tooltip>
           </template>
           <template v-else-if="column.key === 'createTime'">
@@ -142,11 +140,7 @@
               >
                 审核
               </a-button>
-              <a-button
-                type="link"
-                size="small"
-                @click="router.push(`/picture/${record.id}/edit`)"
-              >
+              <a-button type="link" size="small" @click="router.push(`/picture/${record.id}/edit`)">
                 编辑
               </a-button>
               <a-button
@@ -173,12 +167,9 @@ import { useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
 import type { TableProps } from 'ant-design-vue'
 import { PlusOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons-vue'
-import {
-  deletePictureUsingPost,
-  listPictureByPageUsingPost,
-  listPictureTagCategoryUsingGet,
-} from '@/api/pictureController'
+import { deletePictureUsingPost, listPictureByPageUsingPost } from '@/api/pictureController'
 import AdminNav from '@/components/AdminNav.vue'
+import { useTagCategoryStore } from '@/stores/useTagCategoryStore'
 import { formatSize, formatTime, toDisplayUrl } from '@/utils/format'
 
 const router = useRouter()
@@ -190,7 +181,9 @@ const total = ref(0)
 /** ID 搜索框单独绑定,搜索时再并入参数(ID 超过 JS 安全整数,必须按字符串传递) */
 const searchId = ref<string>()
 const searchUserId = ref<string>()
-const categoryList = ref<string[]>([])
+/** 分类筛选选项(管理员后台配置) */
+const categoryStore = useTagCategoryStore()
+const categoryList = computed(() => categoryStore.categoryNames)
 
 /** id/userId 按字符串传递,避免超出 JS 安全整数范围丢失精度 */
 type PictureSearchParams = Omit<API.PictureQueryRequest, 'id' | 'userId'> & {
@@ -223,8 +216,15 @@ const columns: TableProps['columns'] = [
     sorter: true,
     defaultSortOrder: 'descend',
   },
-  { title: '编辑时间', dataIndex: 'editTime', key: 'editTime', width: 180, sorter: true },
-  { title: '操作', key: 'action', width: 240, fixed: 'right' },
+  {
+    title: '编辑时间',
+    dataIndex: 'editTime',
+    key: 'editTime',
+    width: 180,
+    sorter: true,
+    ellipsis: true,
+  },
+  { title: '操作', key: 'action', width: 200, fixed: 'right' },
 ]
 
 const pagination = computed(() => ({
@@ -329,21 +329,19 @@ const reviewStatusTag = (record: API.Picture) => {
   return { text: '待审核', color: '#b07a4f' }
 }
 
-onMounted(async () => {
+onMounted(() => {
   loadData()
-  // 分类筛选选项
-  try {
-    const res = await listPictureTagCategoryUsingGet()
-    if (res.data.code === 0 && res.data.data) {
-      categoryList.value = res.data.data.categoryList ?? []
-    }
-  } catch {
-    // 网络异常已由 request 拦截器统一提示
-  }
+  // 分类筛选选项(管理员后台配置)
+  categoryStore.fetch()
 })
 </script>
 
 <style scoped>
+.admin-page {
+  max-width: var(--page-table);
+  margin: 0 auto;
+}
+
 .page-header {
   margin-bottom: 24px;
 }
@@ -361,8 +359,21 @@ onMounted(async () => {
   color: var(--mist);
 }
 
-.search-card {
-  margin-bottom: 16px;
+/* 检索条:与发现页一致的磨砂绢面 + 宋体题签 */
+.search-bar {
+  margin-bottom: 20px;
+  padding: 20px 26px;
+}
+
+.search-bar :deep(.ant-form-item-label > label) {
+  font-family: var(--font-display);
+  font-size: 14px;
+  letter-spacing: 0.08em;
+  color: var(--ink);
+}
+
+.search-bar :deep(.ant-form-item) {
+  margin-bottom: 8px;
 }
 
 .table-toolbar {
@@ -373,9 +384,10 @@ onMounted(async () => {
 }
 
 .table-title {
+  font-family: var(--font-display);
   font-size: 16px;
-  font-weight: 600;
-  color: #1d1d1f;
+  letter-spacing: 0.06em;
+  color: var(--ink);
 }
 
 /* 缩略图:自定义 class 落在 img 上(scoped 属性在外层),需 :deep 命中 */

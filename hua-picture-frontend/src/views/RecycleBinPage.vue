@@ -26,7 +26,7 @@
               <div class="picture-name">{{ record.name || '未命名' }}</div>
               <div class="picture-sub">
                 {{ record.category || '未分类' }}
-                <a-tag v-if="record.spaceId" color="blue">空间图片</a-tag>
+                <a-tag v-if="record.spaceId" color="#2e5f8f">空间图片</a-tag>
               </div>
             </div>
           </a-space>
@@ -136,7 +136,7 @@ const doPermanentDelete = async (id?: number) => {
 
 <style scoped>
 .recycle-bin-page {
-  max-width: var(--page-mid);
+  max-width: var(--page-table);
   margin: 0 auto;
 }
 
@@ -145,12 +145,16 @@ const doPermanentDelete = async (id?: number) => {
 }
 
 .page-header h1 {
+
+  font-family: var(--font-display);
+  letter-spacing: 0.04em;
+  color: var(--ink);
   font-size: 22px;
   font-weight: 600;
 }
 
 .page-tip {
-  color: #8c8c8c;
+  color: var(--mist);
   font-size: 13px;
   margin-top: 4px;
 }
@@ -160,7 +164,7 @@ const doPermanentDelete = async (id?: number) => {
   height: 64px;
   object-fit: cover;
   border-radius: 6px;
-  background: #f5f5f5;
+  background: var(--silk);
 }
 
 .picture-name {
@@ -168,13 +172,13 @@ const doPermanentDelete = async (id?: number) => {
 }
 
 .picture-sub {
-  color: #8c8c8c;
+  color: var(--mist);
   font-size: 12px;
   margin-top: 2px;
 }
 
 .days-left {
-  color: #fa541c;
+  color: var(--seal);
   font-size: 12px;
   margin-top: 2px;
 }

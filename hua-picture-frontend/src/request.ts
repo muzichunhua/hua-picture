@@ -15,7 +15,7 @@ const myAxios = axios.create({
 
 myAxios.interceptors.request.use(
   (config) => {
-    // TODO: 在这里挂登录 token
+    // 登录态由 HttpOnly Cookie 自动携带,无需手动挂 token
     return config
   },
   (error) => {

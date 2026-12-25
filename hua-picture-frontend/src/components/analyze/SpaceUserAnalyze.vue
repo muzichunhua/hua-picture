@@ -1,5 +1,5 @@
 <template>
-  <a-card :loading="loading">
+  <a-card class="frosted-panel" :loading="loading">
     <template #title>
       <div class="card-title">
         <span>用户上传行为分析</span>
@@ -97,21 +97,21 @@ watchEffect(fetchData)
 .bar-label {
   flex-shrink: 0;
   width: 80px;
-  color: #595959;
+  color: var(--mist);
   font-size: 12px;
 }
 
 .bar-track {
   flex: 1;
   height: 14px;
-  background: #f0f0f0;
+  background: var(--line);
   border-radius: 7px;
   overflow: hidden;
 }
 
 .bar-fill {
   height: 100%;
-  background: #ee6666;
+  background: var(--seal);
   border-radius: 7px;
   transition: width 0.4s ease;
 }
@@ -119,7 +119,7 @@ watchEffect(fetchData)
 .bar-value {
   flex-shrink: 0;
   min-width: 60px;
-  color: #8c8c8c;
+  color: var(--mist);
   font-size: 12px;
 }
 </style>

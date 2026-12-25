@@ -4,7 +4,7 @@
       <h1>{{ isEdit ? '编辑空间' : '创建空间' }}<span class="space-type"> · {{ SPACE_TYPE_MAP[spaceType] }}</span></h1>
     </header>
 
-    <a-card class="form-card">
+    <a-card class="form-card frosted-panel">
       <a-form name="spaceForm" layout="vertical" :model="spaceForm" @finish="handleSubmit">
         <a-form-item name="spaceName" label="空间名称" :rules="[{ required: true, message: '请输入空间名称' }]">
           <a-input v-model:value="spaceForm.spaceName" placeholder="例如:我的画室" allow-clear maxlength="30" />
@@ -26,7 +26,7 @@
     </a-card>
 
     <!-- 空间级别介绍 -->
-    <a-card title="空间级别介绍">
+    <a-card title="空间级别介绍" class="frosted-panel">
       <a-typography-paragraph v-if="!isAdmin">
         * 普通用户目前仅支持开通普通版,如需升级空间,请联系管理员
       </a-typography-paragraph>
@@ -154,6 +154,10 @@ const handleSubmit = async () => {
 }
 
 .page-header h1 {
+
+  font-family: var(--font-display);
+  letter-spacing: 0.04em;
+  color: var(--ink);
   font-size: 22px;
   font-weight: 600;
   margin-bottom: 16px;
@@ -162,7 +166,7 @@ const handleSubmit = async () => {
 .space-type {
   font-size: 15px;
   font-weight: 400;
-  color: #8c8c8c;
+  color: var(--mist);
 }
 
 .form-card {

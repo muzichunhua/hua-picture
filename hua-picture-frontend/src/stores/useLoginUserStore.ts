@@ -55,7 +55,6 @@ export const useLoginUserStore = defineStore('loginUser', () => {
       const res = await userLogoutUsingPost()
       if (res.data.code === 0) {
         setLoginUser(null)
-        localStorage.removeItem('token')
         message.success('已退出登录', 1.5)
         router.push('/')
       } else {

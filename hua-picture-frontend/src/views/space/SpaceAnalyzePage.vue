@@ -94,6 +94,10 @@ const hasScope = computed(() => !!(spaceId.value || queryAll.value || queryPubli
 }
 
 .page-header h1 {
+
+  font-family: var(--font-display);
+  letter-spacing: 0.04em;
+  color: var(--ink);
   font-size: 22px;
   font-weight: 600;
 }
@@ -101,6 +105,6 @@ const hasScope = computed(() => !!(spaceId.value || queryAll.value || queryPubli
 .scope {
   font-size: 16px;
   font-weight: 400;
-  color: #8c8c8c;
+  color: var(--mist);
 }
 </style>

@@ -6,7 +6,7 @@
     </header>
 
     <!-- 添加成员 -->
-    <a-card class="add-card">
+    <a-card class="add-card frosted-panel">
       <a-form layout="inline" :model="formData" @finish="handleSubmit">
         <a-form-item label="用户 id" name="userId" :rules="[{ required: true, message: '请输入用户 id' }]">
           <a-input v-model:value="formData.userId" placeholder="要邀请的用户 id" allow-clear />
@@ -153,6 +153,10 @@ const doDelete = async (memberId?: number) => {
 }
 
 .page-header h1 {
+
+  font-family: var(--font-display);
+  letter-spacing: 0.04em;
+  color: var(--ink);
   font-size: 22px;
   font-weight: 600;
 }
@@ -162,7 +166,7 @@ const doDelete = async (memberId?: number) => {
 }
 
 .user-id {
-  color: #8c8c8c;
+  color: var(--mist);
   font-size: 12px;
 }
 </style>

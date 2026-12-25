@@ -4,7 +4,7 @@
     <header class="space-header">
       <div class="space-title-row">
         <h1>{{ space.spaceName || '加载中…' }}</h1>
-        <a-tag v-if="space.spaceType !== undefined" color="blue">{{ SPACE_TYPE_MAP[space.spaceType ?? 0] }}</a-tag>
+        <a-tag v-if="space.spaceType !== undefined" color="#2e5f8f">{{ SPACE_TYPE_MAP[space.spaceType ?? 0] }}</a-tag>
         <a-tag v-if="space.spaceLevel !== undefined">{{ SPACE_LEVEL_MAP[space.spaceLevel ?? 0] }}</a-tag>
       </div>
       <div class="space-actions">
@@ -37,24 +37,42 @@
       </div>
     </header>
 
-    <!-- 搜索栏 -->
-    <div class="search-row">
-      <a-input-search
-        v-model:value="searchText"
-        placeholder="搜索名称、简介、分类或发布者"
-        allow-clear
-        style="max-width: 300px"
-        @search="doSearch"
-      />
-      <a-select
-        v-model:value="category"
-        placeholder="全部分类"
-        allow-clear
-        style="width: 160px"
-        :options="categoryList"
-        @change="doSearch"
-      />
-    </div>
+    <!-- 检索条:与发现页一致的磨砂绢面 + 宋体题签 + 石青胶囊 -->
+    <section class="filter-bar frosted-panel">
+      <div class="filter-row filter-row-search">
+        <span class="filter-label">检索</span>
+        <a-input-search
+          v-model:value="searchText"
+          class="search-input"
+          placeholder="搜索名称、简介、分类或发布者"
+          allow-clear
+          @search="doSearch"
+        />
+      </div>
+      <div class="filter-row">
+        <span class="filter-label">分类</span>
+        <div class="filter-pills">
+          <button
+            type="button"
+            class="pill"
+            :class="{ active: !category }"
+            @click="selectCategory(undefined)"
+          >
+            全部分类
+          </button>
+          <button
+            v-for="item in categoryList"
+            :key="item.value"
+            type="button"
+            class="pill"
+            :class="{ active: category === item.value }"
+            @click="selectCategory(item.value)"
+          >
+            {{ item.label }}
+          </button>
+        </div>
+      </div>
+    </section>
 
     <!-- 图片网格 -->
     <PictureGrid v-if="dataList.length">
@@ -189,6 +207,11 @@ const fetchData = async () => {
 }
 
 /** 搜索:重置页码后查询 */
+const selectCategory = (value?: string) => {
+  category.value = value
+  doSearch()
+}
+
 const doSearch = () => {
   pageNum.value = 1
   fetchData()
@@ -230,6 +253,9 @@ watch(id, () => {
 }
 
 .space-title-row h1 {
+  font-family: var(--font-display);
+  letter-spacing: 0.04em;
+  color: var(--ink);
   font-size: 22px;
   font-weight: 600;
 }
@@ -240,10 +266,54 @@ watch(id, () => {
   gap: 8px;
 }
 
-.search-row {
+/* 检索条:与发现页一致的磨砂绢面 + 宋体题签 + 石青胶囊 */
+.filter-bar {
   display: flex;
-  gap: 12px;
-  margin-bottom: 16px;
+  flex-direction: column;
+  gap: 14px;
+  margin-bottom: 28px;
+  padding: 20px 26px;
+}
+
+.filter-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.filter-row + .filter-row {
+  padding-top: 12px;
+  border-top: 1px solid var(--panel-divider);
+}
+
+.filter-row-search {
+  align-items: center;
+}
+
+.filter-label {
+  flex-shrink: 0;
+  width: 40px;
+  line-height: 32px;
+  font-family: var(--font-display);
+  font-size: 14px;
+  letter-spacing: 0.1em;
+  color: var(--ink);
+  text-align: justify;
+  text-align-last: justify;
+}
+
+.search-input {
+  flex: 1 1 auto;
+  max-width: none;
+}
+
+.search-input :deep(.ant-input) {
+  background: var(--input-bg);
+}
+
+.search-input :deep(.ant-input-search-button) {
+  border-color: var(--azure);
+  box-shadow: none;
 }
 
 .pagination-row {

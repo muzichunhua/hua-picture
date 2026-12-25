@@ -1,5 +1,7 @@
 <template>
   <div class="space-manage-page">
+    <AdminNav />
+
     <header class="page-header">
       <h1>空间管理</h1>
       <a-space>
@@ -13,7 +15,7 @@
     </header>
 
     <!-- 搜索表单 -->
-    <a-form layout="inline" class="search-form" :model="searchParams" @finish="doSearch">
+    <a-form layout="inline" class="search-form frosted-panel" :model="searchParams" @finish="doSearch">
       <a-form-item label="空间名称">
         <a-input v-model:value="searchParams.spaceName" placeholder="请输入空间名称" allow-clear />
       </a-form-item>
@@ -86,6 +88,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { message } from 'ant-design-vue'
 import { useRouter } from 'vue-router'
+import AdminNav from '@/components/AdminNav.vue'
 import { deleteSpaceUsingPost, listSpaceByPageUsingPost } from '@/api/spaceController'
 import {
   SPACE_LEVEL_MAP,
@@ -171,7 +174,7 @@ const doDelete = async (id?: number) => {
 
 <style scoped>
 .space-manage-page {
-  max-width: var(--page-wide);
+  max-width: var(--page-table);
   margin: 0 auto;
 }
 
@@ -179,19 +182,31 @@ const doDelete = async (id?: number) => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 16px;
+  margin-bottom: 20px;
 }
 
 .page-header h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  letter-spacing: 0.04em;
+  color: var(--ink);
   font-size: 22px;
   font-weight: 600;
 }
 
 .search-form {
-  margin-bottom: 16px;
+  margin-bottom: 20px;
+  padding: 20px 26px;
+}
+
+.search-form :deep(.ant-form-item-label > label) {
+  font-family: var(--font-display);
+  font-size: 14px;
+  letter-spacing: 0.08em;
+  color: var(--ink);
 }
 
 .search-form :deep(.ant-form-item) {
-  margin-bottom: 12px;
+  margin-bottom: 8px;
 }
 </style>

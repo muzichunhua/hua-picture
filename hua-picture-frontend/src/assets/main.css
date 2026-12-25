@@ -8,24 +8,41 @@
   --silk: #f7f6f1; /* 绢:页面底色 */
   --paper: #ffffff; /* 纸:卡片表面 */
   --ink: #22303a; /* 墨:主文字 */
-  --mist: #6b7a86; /* 黛:次级文字 */
+  --mist: #4c5d6b; /* 黛:次级文字(加深以压过山水底景) */
   --line: #e4e2da; /* 线:分隔线 */
   --azure: #2e5f8f; /* 石青:主强调 / 操作 */
   --azure-soft: rgba(46, 95, 143, 0.08);
+  --azure-hover: rgba(46, 95, 143, 0.12);
   --jade: #3e8e6e; /* 石绿:成功 */
   --ochre: #b07a4f; /* 赭石:警告 */
   --seal: #a63b2f; /* 印泥:印章标记 / 危险动作 */
+
+  /* 磨砂绢面:全站面板/检索条统一表面语言 */
+  --panel-bg: rgba(255, 255, 255, 0.84);
+  --panel-border: rgba(228, 226, 218, 0.85);
+  --panel-divider: rgba(228, 226, 218, 0.65);
+  --input-bg: rgba(247, 246, 241, 0.65);
 
   /* 字体 */
   --font-display: 'Songti SC', 'STSong', 'SimSun', 'Noto Serif SC', serif;
   --font-ui:
     -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', 'Microsoft YaHei', sans-serif;
 
+  /* 数据表版心:表格列多,给到 1440px 以免挤压折行 */
+  --page-table: 1680px;
+
   /* 版心:全站页面统一这三档宽度,跳页时内容不会忽宽忽窄 */
   --page-wide: 1120px; /* 浏览类页面:发现 / 作品 / 详情 */
   --page-mid: 960px; /* 列表与设置类页面 */
   --page-form: 720px; /* 表单类页面 */
   --page-narrow: 640px; /* 单一表单 / 个人资料 */
+
+  /* 动效:画卷的节奏 —— 慢起缓落,比常见 UI 动效更舒展 */
+  --ease-scroll: cubic-bezier(0.22, 1, 0.36, 1); /* 展卷:起笔快,收笔缓 */
+  --ease-seal: cubic-bezier(0.34, 1.2, 0.64, 1); /* 落印:极轻的回弹 */
+  --dur-fast: 180ms; /* 直接反馈 */
+  --dur-mid: 360ms; /* 悬停 / 状态切换 */
+  --dur-slow: 720ms; /* 入场 / 揭幕 */
 }
 
 body {
@@ -41,8 +58,340 @@ body {
   background: rgba(46, 95, 143, 0.18);
 }
 
-/* antd 卡片:白纸上只留细线,不要浮起阴影 */
+/* 全站页面标题:宋体 + 字距,与发现页一致 */
+.page-header h1,
+.page-header h2,
+.page-header h3 {
+  font-family: var(--font-display);
+  letter-spacing: 0.04em;
+  color: var(--ink);
+}
+
+/* antd 卡片:绢面磨砂 + 细线,不浮起阴影 */
 .ant-card {
-  border-color: var(--line);
+  background: var(--panel-bg);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border-color: var(--panel-border);
+  border-radius: 10px;
   box-shadow: none;
+}
+
+.ant-card-head {
+  border-bottom: 1px solid var(--panel-divider);
+}
+
+.ant-card-head-title {
+  font-family: var(--font-display);
+  font-size: 16px;
+  letter-spacing: 0.06em;
+  color: var(--ink);
+}
+
+/* antd 输入框/选择器:绢底细线,不再跳出纯白 */
+.ant-input,
+.ant-input-affix-wrapper,
+.ant-select-selector,
+.ant-picker,
+.ant-input-number,
+.ant-textarea {
+  background: var(--input-bg);
+  border-color: var(--line);
+  color: var(--ink);
+}
+
+.ant-input::placeholder {
+  color: var(--mist);
+}
+
+/* antd 表格:表头与行线都收进青绿画卷,横向溢出留在表格内滚动 */
+.ant-table-wrapper {
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.ant-table-content {
+  overflow-x: auto;
+}
+
+.ant-table {
+  background: transparent;
+  color: var(--ink);
+}
+
+.ant-table-wrapper .ant-table-thead > tr > th,
+.ant-table-wrapper .ant-table-thead > tr > td {
+  background: rgba(221, 229, 226, 0.32);
+  color: var(--ink);
+  font-family: var(--font-display);
+  letter-spacing: 0.04em;
+  border-bottom: 1px solid var(--line);
+}
+
+.ant-table-wrapper .ant-table-cell-fix-left,
+.ant-table-wrapper .ant-table-cell-fix-right {
+  background: var(--panel-bg);
+}
+
+.ant-table-wrapper .ant-table-thead > tr > th.ant-table-cell-fix-left,
+.ant-table-wrapper .ant-table-thead > tr > th.ant-table-cell-fix-right {
+  background: rgba(221, 229, 226, 0.32);
+}
+
+.ant-table-wrapper .ant-table-ping-left .ant-table-cell-fix-left-last::after,
+.ant-table-wrapper .ant-table-ping-right .ant-table-cell-fix-right-first::after {
+  box-shadow: none;
+}
+
+.ant-table-tbody > tr > td {
+  border-bottom: 1px solid var(--panel-divider);
+}
+
+.ant-table-wrapper .ant-table-tbody > tr.ant-table-row:hover > td,
+.ant-table-wrapper .ant-table-tbody > tr > td.ant-table-cell-row-hover {
+  background: var(--azure-soft);
+}
+
+/* antd 标签:改用设计系统色,不沿用默认蓝紫 */
+.ant-tag {
+  border-color: var(--line);
+  border-radius: 980px;
+}
+
+.ant-tag-blue,
+.ant-tag-purple {
+  color: var(--azure);
+  background: var(--azure-soft);
+  border-color: rgba(46, 95, 143, 0.25);
+}
+
+/* antd 单选/复选/分页:石青主色 */
+.ant-radio-checked .ant-radio-inner,
+.ant-checkbox-checked .ant-checkbox-inner {
+  border-color: var(--azure);
+  background: var(--azure);
+}
+
+.ant-pagination-item-active {
+  border-color: var(--azure);
+}
+
+/* antd 下拉/浮层:磨砂绢面,菜单项保持单行胶囊 */
+.ant-dropdown-menu {
+  min-width: 168px;
+  background: rgba(255, 255, 255, 0.92);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+  padding: 6px;
+}
+
+.ant-dropdown-menu-item {
+  white-space: nowrap;
+  border-radius: 980px;
+  color: var(--ink);
+}
+
+.ant-dropdown-menu-item:hover {
+  color: var(--azure);
+  background: var(--azure-soft);
+}
+
+/* 全局胶囊按钮:把主操作也收进 980px 胶囊语言 */
+.ant-btn {
+  border-radius: 980px;
+}
+
+.ant-btn-primary {
+  box-shadow: none;
+}
+
+/* 统一胶囊筛选片:检索条、搜索卡、导航共用 */
+.pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pill {
+  padding: 4px 15px;
+  font-size: 13px;
+  font-family: var(--font-ui);
+  color: var(--mist);
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid var(--line);
+  border-radius: 980px;
+  cursor: pointer;
+  transition:
+    border-color 0.25s ease,
+    color 0.25s ease,
+    background-color 0.25s ease,
+    transform 0.25s var(--ease-scroll);
+}
+
+.pill:hover {
+  border-color: var(--azure);
+  color: var(--azure);
+  transform: translateY(-1px);
+}
+
+.pill.active {
+  border-color: var(--azure);
+  color: var(--azure);
+  background: var(--azure-soft);
+  font-weight: 500;
+}
+
+/* 磨砂检索面板:发现页的招牌表面语言,其他页面复用 */
+.frosted-panel {
+  position: relative;
+  background: var(--panel-bg);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+}
+
+.frosted-panel::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 16px;
+  bottom: 16px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--azure);
+  opacity: 0.75;
+}
+
+/* 全局减弱动效兜底:第三方组件与自定义动画一并降级 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ── 磁吸按钮 Magnetic ── */
+.has-magnetic {
+  --mag-x: 0px;
+  --mag-y: 0px;
+  transform: translate3d(var(--mag-x), var(--mag-y), 0);
+  transition: transform 280ms var(--ease-scroll);
+  will-change: transform;
+}
+
+.has-magnetic.is-pressed {
+  transform: translate3d(var(--mag-x), var(--mag-y), 0) scale(0.95);
+  transition-duration: 120ms;
+}
+
+/* ── 流体高亮 Fluid Highlight ── */
+.has-fluid-glow {
+  position: relative;
+  isolation: isolate;
+}
+
+.has-fluid-glow::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -6px;
+  border-radius: inherit;
+  background: radial-gradient(
+    160px circle at var(--glow-x, 50%) var(--glow-y, 50%),
+    rgba(46, 95, 143, 0.14),
+    rgba(62, 142, 110, 0.08) 45%,
+    transparent 72%
+  );
+  opacity: var(--glow-active, 0);
+  filter: blur(14px);
+  transition: opacity 260ms var(--ease-scroll);
+  pointer-events: none;
+}
+
+/* ── 玻璃停靠栏 Glass Dock:工具像琴键抬起,停在哪个放大哪个 ── */
+.glass-dock {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  padding: 6px 8px;
+  background: var(--panel-bg);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--panel-border);
+  border-radius: 980px;
+  box-shadow: 0 8px 28px -18px rgba(34, 48, 58, 0.35);
+}
+
+.glass-dock-item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border: 1px solid transparent;
+  border-radius: 980px;
+  color: var(--mist);
+  background: transparent;
+  cursor: pointer;
+  transition:
+    transform 260ms var(--ease-scroll),
+    color 220ms ease,
+    border-color 220ms ease,
+    background-color 220ms ease;
+  transform-origin: bottom center;
+}
+
+.glass-dock-item:hover,
+.glass-dock-item:focus-visible {
+  color: var(--azure);
+  border-color: var(--azure);
+  background: var(--azure-soft);
+  transform: translateY(-6px) scale(1.14);
+}
+
+/* ── 原位展开 In-place Expand ── */
+.inplace-expand {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 440ms var(--ease-scroll), opacity 360ms var(--ease-scroll);
+  opacity: 0;
+}
+
+.inplace-expand > .inplace-expand-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.inplace-expand.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .has-magnetic,
+  .has-magnetic.is-pressed {
+    transform: none;
+    transition: none;
+  }
+
+  .has-fluid-glow::before {
+    display: none;
+  }
+
+  .glass-dock-item:hover,
+  .glass-dock-item:focus-visible {
+    transform: none;
+  }
+
+  .inplace-expand {
+    transition: none;
+  }
 }

@@ -1,5 +1,5 @@
 <template>
-  <a-card title="空间图片分类分析" :loading="loading">
+  <a-card class="frosted-panel" title="空间图片分类分析" :loading="loading">
     <a-empty v-if="!dataList.length" description="暂无分类数据" />
     <div v-else class="bar-list">
       <div v-for="item in dataList" :key="item.category" class="bar-row">
@@ -80,7 +80,7 @@ watchEffect(fetchData)
   flex-shrink: 0;
   width: 64px;
   text-align: right;
-  color: #595959;
+  color: var(--mist);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -89,14 +89,14 @@ watchEffect(fetchData)
 .bar-track {
   flex: 1;
   height: 14px;
-  background: #f0f0f0;
+  background: var(--line);
   border-radius: 7px;
   overflow: hidden;
 }
 
 .bar-fill {
   height: 100%;
-  background: #5470c6;
+  background: var(--azure);
   border-radius: 7px;
   transition: width 0.4s ease;
 }
@@ -104,7 +104,7 @@ watchEffect(fetchData)
 .bar-value {
   flex-shrink: 0;
   min-width: 130px;
-  color: #8c8c8c;
+  color: var(--mist);
   font-size: 12px;
 }
 </style>

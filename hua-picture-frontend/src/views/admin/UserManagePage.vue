@@ -1,5 +1,5 @@
 <template>
-  <div id="user-manage-page">
+  <div id="user-manage-page" class="admin-page">
     <!-- 管理后台子导航:用户管理 / 图片管理 -->
     <AdminNav />
 
@@ -10,7 +10,7 @@
     </header>
 
     <!-- 搜索区 -->
-    <a-card class="search-card">
+    <section class="search-bar frosted-panel">
       <a-form layout="inline" :model="searchParams" @finish="doSearch">
         <a-form-item
           label="ID"
@@ -55,10 +55,11 @@
           </a-space>
         </a-form-item>
       </a-form>
-    </a-card>
+    </section>
+
 
     <!-- 用户列表 -->
-    <a-card>
+    <a-card class="frosted-panel">
       <div class="table-toolbar">
         <span class="table-title">用户列表</span>
         <a-button type="primary" @click="router.push('/admin/userForm')">
@@ -281,6 +282,11 @@ onMounted(loadData)
 </script>
 
 <style scoped>
+.admin-page {
+  max-width: var(--page-table);
+  margin: 0 auto;
+}
+
 .page-header {
   margin-bottom: 24px;
 }
@@ -298,8 +304,21 @@ onMounted(loadData)
   color: var(--mist);
 }
 
-.search-card {
-  margin-bottom: 16px;
+/* 检索条:与发现页一致的磨砂绢面 + 宋体题签 */
+.search-bar {
+  margin-bottom: 20px;
+  padding: 20px 26px;
+}
+
+.search-bar :deep(.ant-form-item-label > label) {
+  font-family: var(--font-display);
+  font-size: 14px;
+  letter-spacing: 0.08em;
+  color: var(--ink);
+}
+
+.search-bar :deep(.ant-form-item) {
+  margin-bottom: 8px;
 }
 
 .table-toolbar {
@@ -310,8 +329,9 @@ onMounted(loadData)
 }
 
 .table-title {
+  font-family: var(--font-display);
   font-size: 16px;
-  font-weight: 600;
-  color: #1d1d1f;
+  letter-spacing: 0.06em;
+  color: var(--ink);
 }
 </style>

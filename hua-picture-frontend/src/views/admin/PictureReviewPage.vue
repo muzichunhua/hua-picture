@@ -5,7 +5,7 @@
       <p>{{ picture ? picture.name : '' }}</p>
     </header>
 
-    <a-card v-if="picture" class="review-card">
+    <a-card v-if="picture" class="review-card frosted-panel">
       <!-- 画作小样 -->
       <div class="picture-sample">
         <a-image

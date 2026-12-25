@@ -1,5 +1,5 @@
 <template>
-  <a-card title="存储空间与图片数量" :loading="loading">
+  <a-card class="frosted-panel" title="存储空间与图片数量" :loading="loading">
     <div class="usage-row">
       <div class="usage-item">
         <a-progress type="dashboard" :percent="data.sizeUsageRatio ?? 0" :size="140" />
@@ -78,7 +78,7 @@ watchEffect(fetchData)
 }
 
 .usage-text {
-  color: #8c8c8c;
+  color: var(--mist);
   font-size: 13px;
 }
 </style>

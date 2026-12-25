@@ -5,7 +5,7 @@
       <p>{{ editingId ? `账号 ${user?.userAccount || ''}` : '填写信息,创建一个新账号' }}</p>
     </header>
 
-    <a-card v-if="loaded" class="form-card">
+    <a-card v-if="loaded" class="form-card frosted-panel">
       <a-form ref="formRef" :model="formData" layout="vertical">
         <a-form-item
           label="账号"

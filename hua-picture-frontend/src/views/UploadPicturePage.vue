@@ -3,7 +3,9 @@
     <header class="page-header">
       <h1>{{ pictureId ? '更换图片' : '上传作品' }}</h1>
       <p v-if="pictureId">
-        只更换图片文件{{ replacingName ? `,《${replacingName}》的名称与标签保持不变` : ',名称与标签保持不变' }}
+        只更换图片文件{{
+          replacingName ? `,《${replacingName}》的名称与标签保持不变` : ',名称与标签保持不变'
+        }}
       </p>
       <p v-else-if="spaceId">
         上传到空间{{ spaceName ? `「${spaceName}」` : '' }} · 空间成员共享可见
@@ -11,13 +13,13 @@
       <p v-else>
         {{
           isAdmin
-            ? '挂上新画,与同好分享 · 可一次拖入多幅,单张不超过 2M'
-            : '挂上新画,与同好分享 · 审核通过后才会公开,可一次拖入多幅,单张不超过 2M'
+            ? '挂上新画,与同好分享 · 可一次拖入多幅,单张不超过 50MB'
+            : '挂上新画,与同好分享 · 审核通过后才会公开,可一次拖入多幅,单张不超过 20MB'
         }}
       </p>
     </header>
 
-    <a-card class="upload-card">
+    <a-card class="upload-card frosted-panel">
       <!--
         换图模式只能选一张(替换的是同一幅画的文件);
         新上传模式支持多选,拖进来的每张图都进入队列。
@@ -29,8 +31,12 @@
         accept=".jpg,.jpeg,.png,.webp"
       >
         <p class="ant-upload-drag-icon"><CloudUploadOutlined /></p>
-        <p class="ant-upload-text">{{ pictureId ? '点击或拖拽图片到此处' : '点击或拖拽图片到此处,可多选' }}</p>
-        <p class="ant-upload-hint">支持 jpg / jpeg / png / webp,单张不超过 2M</p>
+        <p class="ant-upload-text">
+          {{ pictureId ? '点击或拖拽图片到此处' : '点击或拖拽图片到此处,可多选' }}
+        </p>
+        <p class="ant-upload-hint">
+          支持 jpg / jpeg / png / webp,{{ isAdmin ? '单张不超过 50MB' : '单张不超过 20MB' }}
+        </p>
       </a-upload-dragger>
 
       <!--
@@ -43,7 +49,7 @@
         <a-form class="upload-form" :model="formData" layout="vertical">
           <a-form-item label="分类(作用于本批所有图)" name="category">
             <a-select v-model:value="formData.category" allow-clear placeholder="选择分类(可留空)">
-              <a-select-option v-for="c in categoryList" :key="c" :value="c">
+              <a-select-option v-for="c in categoryStore.categoryNames" :key="c" :value="c">
                 {{ c }}
               </a-select-option>
             </a-select>
@@ -51,14 +57,10 @@
           <a-form-item label="标签(作用于本批所有图)" name="tags">
             <a-select
               v-model:value="formData.tags"
-              :search-value="tagSearch"
-              mode="tags"
-              placeholder="输入后按回车或点击空白处添加"
+              mode="multiple"
+              placeholder="选择标签(可多选,最多 6 个)"
               :options="tagOptions"
               :max-tag-count="6"
-              @search="onTagSearch"
-              @change="onTagsChange"
-              @blur="commitTagSearch"
             />
           </a-form-item>
         </a-form>
@@ -128,14 +130,11 @@ import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
 import { CloudUploadOutlined, DeleteOutlined } from '@ant-design/icons-vue'
-import {
-  getPictureVoByIdUsingGet,
-  listPictureTagCategoryUsingGet,
-  uploadPictureUsingPost,
-} from '@/api/pictureController'
+import { getPictureVoByIdUsingGet, uploadPictureUsingPost } from '@/api/pictureController'
 import { getSpaceVoByIdUsingGet } from '@/api/spaceController'
 import { formatSize } from '@/utils/format'
 import { useLoginUserStore } from '@/stores/useLoginUserStore'
+import { useTagCategoryStore } from '@/stores/useTagCategoryStore'
 import UploadQueueItem from '@/components/UploadQueueItem.vue'
 import type { UploadTask } from '@/types/upload'
 
@@ -146,6 +145,8 @@ const router = useRouter()
 const spaceId = computed(() => (route.query.spaceId ? String(route.query.spaceId) : undefined))
 const spaceName = ref('')
 const loginUserStore = useLoginUserStore()
+/** 分类与标签选项(管理员后台配置) */
+const categoryStore = useTagCategoryStore()
 
 /** 管理员上传自动过审;普通用户需等审核 */
 const isAdmin = computed(() => loginUserStore.loginUser?.userRole === 'admin')
@@ -218,48 +219,26 @@ const queueSummary = computed(() => {
 // ==================== 表单 ====================
 
 /** 新上传时一并填写的元信息(作用于本批所有图) */
-const categoryList = ref<string[]>([])
-const tagList = ref<string[]>([])
 const formData = reactive({
   category: undefined as string | undefined,
   tags: [] as string[],
 })
 
-/** 已知标签作为下拉建议,仍可自由输入新标签 */
-const tagOptions = computed(() => tagList.value.map((t) => ({ label: t, value: t })))
-
-/** 标签输入框中的未提交文字:按回车或点击空白处时落为标签 */
-const tagSearch = ref('')
-
-const onTagSearch = (value: string) => {
-  tagSearch.value = value
-}
-
-/** 标签值变化(回车落标签、点选项、删除标签)时,清空受控搜索文本 */
-const onTagsChange = () => {
-  tagSearch.value = ''
-}
-
-/** 失焦时把输入中的文字落为标签(去重),不必非得按回车 */
-const commitTagSearch = () => {
-  const text = tagSearch.value.trim()
-  if (text && !formData.tags.includes(text)) {
-    formData.tags.push(text)
-  }
-  tagSearch.value = ''
-}
+/** 已知标签作为下拉选项,只能从管理员配置的列表里选,不能临时输入 */
+const tagOptions = computed(() => categoryStore.tagNames.map((t) => ({ label: t, value: t })))
 
 // ==================== 文件校验 ====================
 
-/** 校验规则与后端一致:jpg / jpeg / png / webp,不超过 2M */
+/** 校验规则与后端一致:jpg / jpeg / png / webp,普通用户单张不超过 20MB,管理员不超过 50MB */
 const checkFile = (file: File): string | undefined => {
   const suffix = file.name.split('.').pop()?.toLowerCase()
   const allowed = ['jpg', 'jpeg', 'png', 'webp']
   if (!suffix || !allowed.includes(suffix)) {
     return '仅支持 jpg / jpeg / png / webp 格式'
   }
-  if (file.size > 2 * 1024 * 1024) {
-    return '文件大小不能超过 2M'
+  const maxSize = isAdmin.value ? 50 * 1024 * 1024 : 20 * 1024 * 1024
+  if (file.size > maxSize) {
+    return `文件大小不能超过 ${isAdmin.value ? 50 : 20}MB`
   }
   return undefined
 }
@@ -435,16 +414,8 @@ const goBack = () => {
 }
 
 onMounted(async () => {
-  // 分类与标签选项
-  try {
-    const res = await listPictureTagCategoryUsingGet()
-    if (res.data.code === 0 && res.data.data) {
-      categoryList.value = res.data.data.categoryList ?? []
-      tagList.value = res.data.data.tagList ?? []
-    }
-  } catch {
-    // 网络异常已由 request 拦截器统一提示
-  }
+  // 分类与标签选项(管理员后台配置)
+  categoryStore.fetch()
   // 换图模式:取原图名称用于页头提示
   if (pictureId.value) {
     try {

@@ -5,7 +5,7 @@
       <p>编辑你的落款与题跋</p>
     </header>
 
-    <a-card class="profile-card">
+    <a-card class="profile-card frosted-panel">
       <!-- 名款区:印章头像 + 姓名 + 账号,随表单实时更新 -->
       <div class="signature">
         <div class="seal" :class="{ 'seal-empty': !formData.userAvatar }">
