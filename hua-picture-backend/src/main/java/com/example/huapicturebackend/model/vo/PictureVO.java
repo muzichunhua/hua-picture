@@ -24,6 +24,11 @@ public class PictureVO implements Serializable {
     private String url;
 
     /**
+     * 列表缩略图 url(上传时由数据万象生成,老图可能无变体,前端需回退 url)
+     */
+    private String thumbUrl;
+
+    /**
      * 图片名称
      */
     private String name;
@@ -104,6 +109,26 @@ public class PictureVO implements Serializable {
     private String reviewMessage;
 
     /**
+     * 点赞数
+     */
+    private Long likeCount;
+
+    /**
+     * 收藏数
+     */
+    private Long favoriteCount;
+
+    /**
+     * 当前登录用户是否已点赞
+     */
+    private Boolean liked;
+
+    /**
+     * 当前登录用户是否已收藏
+     */
+    private Boolean favorited;
+
+    /**
      * 创建用户信息
      */
     private UserVO user;
@@ -140,6 +165,27 @@ public class PictureVO implements Serializable {
         BeanUtils.copyProperties(picture, pictureVO);
         // 类型不同，需要转换
         pictureVO.setTags(JSONUtil.toList(picture.getTags(), String.class));
+        // 列表缩略图:与上传时数据万象生成的 _thumb.webp 规则一致(老图无变体由前端回退)
+        pictureVO.setThumbUrl(buildThumbUrl(picture.getUrl()));
+        pictureVO.setLikeCount(0L);
+        pictureVO.setFavoriteCount(0L);
+        pictureVO.setLiked(false);
+        pictureVO.setFavorited(false);
         return pictureVO;
+    }
+
+    /**
+     * 根据原图 url 推导缩略图 url:同路径,扩展名换成 _thumb.webp
+     */
+    public static String buildThumbUrl(String url) {
+        if (url == null || url.isEmpty()) {
+            return url;
+        }
+        int dotIndex = url.lastIndexOf('.');
+        int slashIndex = url.lastIndexOf('/');
+        if (dotIndex < 0 || dotIndex < slashIndex) {
+            return url;
+        }
+        return url.substring(0, dotIndex) + "_thumb.webp";
     }
 }

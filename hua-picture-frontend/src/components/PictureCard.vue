@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <!-- 画作卡片:等比裁切的画心 + 题签,点击进入详情 -->
   <article
     ref="cardEl"
@@ -52,6 +52,32 @@
     <div class="picture-meta">
       <h3 class="picture-name">{{ picture.name || '未命名' }}</h3>
       <p class="picture-sub">{{ subtitle }}</p>
+      <div class="picture-interact" @click.stop>
+        <button
+          type="button"
+          class="interact-btn"
+          :class="{ active: isLiked }"
+          :title="isLiked ? '取消点赞' : '点赞'"
+          :disabled="interactBusy"
+          @click="toggleInteract(1)"
+        >
+          <HeartFilled v-if="isLiked" />
+          <HeartOutlined v-else />
+          <span>{{ likeCount }}</span>
+        </button>
+        <button
+          type="button"
+          class="interact-btn favorite"
+          :class="{ active: isFavorited }"
+          :title="isFavorited ? '取消收藏' : '收藏'"
+          :disabled="interactBusy"
+          @click="toggleInteract(2)"
+        >
+          <StarFilled v-if="isFavorited" />
+          <StarOutlined v-else />
+          <span>{{ favoriteCount }}</span>
+        </button>
+      </div>
     </div>
   </article>
 </template>
@@ -59,7 +85,11 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { toDisplayUrl } from '@/utils/format'
+import { HeartFilled, HeartOutlined, StarFilled, StarOutlined } from '@ant-design/icons-vue'
+import { message } from 'ant-design-vue'
+import { togglePictureInteractUsingPost } from '@/api/pictureController'
+import { toThumbUrl } from '@/utils/format'
+import { useLoginUserStore } from '@/stores/useLoginUserStore'
 
 const props = withDefaults(
   defineProps<{
@@ -77,6 +107,7 @@ const props = withDefaults(
 const VARIANT_CLASS = ['reveal-clip', 'reveal-blur', 'reveal-stagger']
 
 const router = useRouter()
+const loginUserStore = useLoginUserStore()
 const cardEl = ref<HTMLElement | null>(null)
 const haloEl = ref<HTMLElement | null>(null)
 const visible = ref(false)
@@ -129,15 +160,65 @@ const frameStyle = computed(() => {
   return { aspectRatio: String(bounded) }
 })
 
-/** 卡片用云端压缩的 webp 变体展示,加载省流量;老图无变体时回退原图 */
-const cardSrc = computed(() => toDisplayUrl(props.picture.url))
+/** 卡片用列表缩略图展示(600px webp),加载省流量;老图无缩略图时回退 webp 变体/原图 */
+const cardSrc = computed(() => toThumbUrl(props.picture))
 
-/** 缩放图加载失败(老图/处理服务不可用)时,回退原图 */
+/** 缩略图加载失败(老图/处理服务不可用)时,先回退 webp 变体,再回退原图 */
 const handleImgError = (e: Event) => {
   const img = e.target as HTMLImageElement
-  if (img.dataset.fallback !== '1') {
-    img.dataset.fallback = '1'
+  const webpUrl = props.picture.url
+    ? props.picture.url.replace(/\.[^./]+$/, '.webp')
+    : ''
+  if (img.dataset.fallback === '1' && webpUrl && img.src !== webpUrl) {
+    img.dataset.fallback = '2'
+    img.src = webpUrl
+  } else if (img.dataset.fallback !== '3') {
+    img.dataset.fallback = '3'
     img.src = props.picture.url || ''
+  }
+}
+
+/** 点赞 / 收藏切换(需登录) */
+const interactBusy = ref(false)
+// 本地覆盖状态与计数:避免直接修改 picture prop
+const likedLocal = ref<boolean | undefined>(undefined)
+const likeCountLocal = ref<number | undefined>(undefined)
+const favoritedLocal = ref<boolean | undefined>(undefined)
+const favoriteCountLocal = ref<number | undefined>(undefined)
+const isLiked = computed(() => likedLocal.value ?? props.picture.liked ?? false)
+const likeCount = computed(() => likeCountLocal.value ?? props.picture.likeCount ?? 0)
+const isFavorited = computed(() => favoritedLocal.value ?? props.picture.favorited ?? false)
+const favoriteCount = computed(
+  () => favoriteCountLocal.value ?? props.picture.favoriteCount ?? 0,
+)
+const toggleInteract = async (type: 1 | 2) => {
+  if (!loginUserStore.loginUser) {
+    message.info('登录后才能点赞和收藏')
+    router.push({ path: '/user/login', query: { redirect: router.currentRoute.value.fullPath } })
+    return
+  }
+  if (!props.picture.id || interactBusy.value) {
+    return
+  }
+  interactBusy.value = true
+  try {
+    const res = await togglePictureInteractUsingPost({ pictureId: props.picture.id, type })
+    if (res.data.code === 0 && res.data.data) {
+      const { active, count } = res.data.data
+      if (type === 1) {
+        likedLocal.value = !!active
+        likeCountLocal.value = count ?? 0
+      } else {
+        favoritedLocal.value = !!active
+        favoriteCountLocal.value = count ?? 0
+      }
+    } else {
+      message.error(res.data.message || '操作失败')
+    }
+  } catch {
+    // 网络异常已由 request 拦截器统一提示
+  } finally {
+    interactBusy.value = false
   }
 }
 
@@ -294,6 +375,43 @@ const goDetail = () => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 点赞 / 收藏:卡片底部小按钮 */
+.picture-interact {
+  display: flex;
+  gap: 12px;
+  margin-top: 6px;
+}
+
+.interact-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  font-size: 12px;
+  color: var(--mist);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  transition: color 0.2s ease;
+}
+
+.interact-btn:hover {
+  color: var(--azure);
+}
+
+.interact-btn.active {
+  color: var(--seal);
+}
+
+.interact-btn.favorite.active {
+  color: var(--ochre);
+}
+
+.interact-btn:disabled {
+  cursor: wait;
+  opacity: 0.6;
 }
 
 /* ① 裁切揭示 Clip Reveal:画卷自下而上缓缓展开,画心从 1.06 慢慢回正 */

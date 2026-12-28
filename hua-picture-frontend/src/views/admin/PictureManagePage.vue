@@ -80,16 +80,42 @@
     <a-card class="frosted-panel">
       <div class="table-toolbar">
         <span class="table-title">图片列表</span>
-        <a-button type="primary" @click="router.push('/upload')">
-          <template #icon><PlusOutlined /></template>
-          上传图片
-        </a-button>
+        <a-space>
+          <template v-if="selectedIds.length">
+            <a-button :loading="batchLoading" @click="doBatchReview(1)">
+              <template #icon><CheckOutlined /></template>
+              批量通过({{ selectedIds.length }})
+            </a-button>
+            <a-button :loading="batchLoading" danger @click="doBatchReview(2)">
+              <template #icon><CloseOutlined /></template>
+              批量拒绝
+            </a-button>
+            <a-button :loading="batchLoading" @click="openBatchEdit">
+              <template #icon><TagsOutlined /></template>
+              批量改分类/标签
+            </a-button>
+            <a-popconfirm
+              :title="`确定批量删除选中的 ${selectedIds.length} 张图片吗?`"
+              @confirm="doBatchDelete"
+            >
+              <a-button :loading="batchLoading" danger>
+                <template #icon><DeleteOutlined /></template>
+                批量删除
+              </a-button>
+            </a-popconfirm>
+          </template>
+          <a-button type="primary" @click="router.push('/upload')">
+            <template #icon><PlusOutlined /></template>
+            上传图片
+          </a-button>
+        </a-space>
       </div>
       <a-table
         :columns="columns"
         :data-source="dataList"
         :loading="loading"
         :pagination="pagination"
+        :row-selection="rowSelection"
         row-key="id"
         @change="onTableChange"
       >
@@ -97,7 +123,7 @@
           <template v-if="column.key === 'url'">
             <a-image
               class="thumb-img"
-              :src="toDisplayUrl(record.url)"
+              :src="toThumbUrl({ url: record.url })"
               :preview="{ src: record.url }"
               :fallback="record.url"
               :width="80"
@@ -158,6 +184,47 @@
         </template>
       </a-table>
     </a-card>
+
+    <!-- 批量修改分类/标签 -->
+    <a-modal
+      v-model:open="batchEditVisible"
+      title="批量修改分类/标签"
+      :confirm-loading="batchLoading"
+      width="480px"
+      @ok="doBatchEdit"
+    >
+      <div class="batch-edit-tip">已选中 {{ selectedIds.length }} 张图片,只修改勾选的字段</div>
+      <a-form layout="vertical">
+        <a-form-item>
+          <template #label>
+            <a-checkbox v-model:checked="batchEditCategoryEnabled">修改分类</a-checkbox>
+          </template>
+          <a-select
+            v-model:value="batchEditCategory"
+            :disabled="!batchEditCategoryEnabled"
+            allow-clear
+            placeholder="选择新的分类(留空表示清空分类)"
+          >
+            <a-select-option v-for="c in categoryList" :key="c" :value="c">
+              {{ c }}
+            </a-select-option>
+          </a-select>
+        </a-form-item>
+        <a-form-item>
+          <template #label>
+            <a-checkbox v-model:checked="batchEditTagsEnabled">修改标签</a-checkbox>
+          </template>
+          <a-select
+            v-model:value="batchEditTags"
+            mode="multiple"
+            :disabled="!batchEditTagsEnabled"
+            placeholder="选择新的标签(留空表示清空标签)"
+            :options="tagOptions"
+            :max-tag-count="6"
+          />
+        </a-form-item>
+      </a-form>
+    </a-modal>
   </div>
 </template>
 
@@ -166,11 +233,17 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
 import type { TableProps } from 'ant-design-vue'
-import { PlusOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons-vue'
-import { deletePictureUsingPost, listPictureByPageUsingPost } from '@/api/pictureController'
+import { PlusOutlined, ReloadOutlined, SearchOutlined, CheckOutlined, CloseOutlined, TagsOutlined, DeleteOutlined } from '@ant-design/icons-vue'
+import {
+  batchDeletePicturesUsingPost,
+  batchEditPicturesUsingPost,
+  batchReviewPicturesUsingPost,
+  deletePictureUsingPost,
+  listPictureByPageUsingPost,
+} from '@/api/pictureController'
 import AdminNav from '@/components/AdminNav.vue'
 import { useTagCategoryStore } from '@/stores/useTagCategoryStore'
-import { formatSize, formatTime, toDisplayUrl } from '@/utils/format'
+import { formatSize, formatTime, toThumbUrl } from '@/utils/format'
 
 const router = useRouter()
 
@@ -184,6 +257,23 @@ const searchUserId = ref<string>()
 /** 分类筛选选项(管理员后台配置) */
 const categoryStore = useTagCategoryStore()
 const categoryList = computed(() => categoryStore.categoryNames)
+const tagOptions = computed(() => categoryStore.tagNames.map((t) => ({ label: t, value: t })))
+
+/** 批量操作状态 */
+const selectedIds = ref<number[]>([])
+const batchLoading = ref(false)
+const batchEditVisible = ref(false)
+const batchEditCategoryEnabled = ref(false)
+const batchEditCategory = ref<string>()
+const batchEditTagsEnabled = ref(false)
+const batchEditTags = ref<string[]>([])
+
+const rowSelection = computed<TableProps['rowSelection']>(() => ({
+  selectedRowKeys: selectedIds.value,
+  onChange: (keys) => {
+    selectedIds.value = keys as number[]
+  },
+}))
 
 /** id/userId 按字符串传递,避免超出 JS 安全整数范围丢失精度 */
 type PictureSearchParams = Omit<API.PictureQueryRequest, 'id' | 'userId'> & {
@@ -287,6 +377,8 @@ const doReset = () => {
 
 /** 分页、排序变化时重新加载 */
 const onTableChange: TableProps['onChange'] = (pag, _filters, sorter) => {
+  // 翻页/排序后清空跨页选择,避免误操作用户看不到的数据
+  selectedIds.value = []
   searchParams.pageNum = pag.current ?? 1
   searchParams.pageSize = pag.pageSize ?? 10
   const firstSorter = Array.isArray(sorter) ? sorter[0] : sorter
@@ -315,6 +407,92 @@ const doDelete = async (record: API.Picture) => {
     }
   } catch {
     // 网络异常已由 request 拦截器统一提示
+  }
+}
+
+/** 批量审核(通过/拒绝) */
+const doBatchReview = async (reviewStatus: 1 | 2) => {
+  if (!selectedIds.value.length) {
+    return
+  }
+  batchLoading.value = true
+  try {
+    const res = await batchReviewPicturesUsingPost({
+      ids: selectedIds.value as unknown as number[],
+      reviewStatus,
+    })
+    if (res.data.code === 0) {
+      message.success(`已${reviewStatus === 1 ? '通过' : '拒绝'} ${res.data.data ?? 0} 张图片`, 1.5)
+      selectedIds.value = []
+      await loadData()
+    } else {
+      message.error(res.data.message || '批量审核失败')
+    }
+  } catch {
+    // 网络异常已由 request 拦截器统一提示
+  } finally {
+    batchLoading.value = false
+  }
+}
+
+/** 打开批量改分类/标签弹窗 */
+const openBatchEdit = () => {
+  batchEditCategoryEnabled.value = false
+  batchEditCategory.value = undefined
+  batchEditTagsEnabled.value = false
+  batchEditTags.value = []
+  batchEditVisible.value = true
+}
+
+/** 提交批量改分类/标签 */
+const doBatchEdit = async () => {
+  if (!batchEditCategoryEnabled.value && !batchEditTagsEnabled.value) {
+    message.warning('请至少勾选一项要修改的字段')
+    return
+  }
+  batchLoading.value = true
+  try {
+    const res = await batchEditPicturesUsingPost({
+      ids: selectedIds.value as unknown as number[],
+      category: batchEditCategoryEnabled.value ? (batchEditCategory.value ?? '') : undefined,
+      tags: batchEditTagsEnabled.value ? batchEditTags.value : undefined,
+    })
+    if (res.data.code === 0) {
+      message.success(`已修改 ${res.data.data ?? 0} 张图片`, 1.5)
+      batchEditVisible.value = false
+      selectedIds.value = []
+      await loadData()
+    } else {
+      message.error(res.data.message || '批量修改失败')
+    }
+  } catch {
+    // 网络异常已由 request 拦截器统一提示
+  } finally {
+    batchLoading.value = false
+  }
+}
+
+/** 批量删除(进回收站) */
+const doBatchDelete = async () => {
+  if (!selectedIds.value.length) {
+    return
+  }
+  batchLoading.value = true
+  try {
+    const res = await batchDeletePicturesUsingPost({
+      ids: selectedIds.value as unknown as number[],
+    })
+    if (res.data.code === 0) {
+      message.success(`已删除 ${res.data.data ?? 0} 张图片`, 1.5)
+      selectedIds.value = []
+      await loadData()
+    } else {
+      message.error(res.data.message || '批量删除失败')
+    }
+  } catch {
+    // 网络异常已由 request 拦截器统一提示
+  } finally {
+    batchLoading.value = false
   }
 }
 
@@ -381,6 +559,12 @@ onMounted(() => {
   align-items: center;
   justify-content: space-between;
   margin-bottom: 16px;
+}
+
+.batch-edit-tip {
+  margin-bottom: 16px;
+  font-size: 13px;
+  color: var(--mist);
 }
 
 .table-title {

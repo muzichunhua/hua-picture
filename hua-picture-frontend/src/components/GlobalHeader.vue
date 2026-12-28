@@ -30,6 +30,10 @@
             <UserOutlined />
             <span>个人中心</span>
           </a-menu-item>
+          <a-menu-item key="favorites">
+            <StarOutlined />
+            <span>我的收藏</span>
+          </a-menu-item>
           <a-menu-item key="recycle">
             <DeleteOutlined />
             <span>回收站</span>
@@ -62,7 +66,13 @@
 import { computed, h } from 'vue'
 import type { Component } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { DeleteOutlined, LogoutOutlined, SettingOutlined, UserOutlined } from '@ant-design/icons-vue'
+import {
+  DeleteOutlined,
+  LogoutOutlined,
+  SettingOutlined,
+  StarOutlined,
+  UserOutlined,
+} from '@ant-design/icons-vue'
 import type { MenuProps } from 'ant-design-vue'
 import { useLoginUserStore } from '@/stores/useLoginUserStore'
 
@@ -117,6 +127,8 @@ const avatarText = computed(() => {
 const handleMenuClick = ({ key }: { key: string | number }) => {
   if (key === 'profile') {
     router.push('/profile')
+  } else if (key === 'favorites') {
+    router.push('/favorites')
   } else if (key === 'recycle') {
     router.push('/recycle')
   } else if (key === 'admin') {

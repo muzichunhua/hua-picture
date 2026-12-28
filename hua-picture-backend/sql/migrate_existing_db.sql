@@ -228,6 +228,21 @@ INSERT IGNORE INTO `tag` (name, sortOrder) VALUES
     ('热门', 10), ('搞笑', 20), ('生活', 30), ('高清', 40), ('艺术', 50),
     ('校园', 60), ('背景', 70), ('简历', 80), ('创意', 90);
 
+-- ------------------------------------------------------------
+-- 6. 图片互动表(点赞 / 收藏,若不存在则创建)
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `picture_interact`
+(
+    id         bigint auto_increment comment 'id' primary key,
+    pictureId  bigint                             not null comment '图片 id',
+    userId     bigint                             not null comment '用户 id',
+    type       tinyint                            not null comment '互动类型：1-点赞 2-收藏',
+    createTime datetime default CURRENT_TIMESTAMP not null comment '创建时间',
+    UNIQUE KEY uk_picture_user_type (pictureId, userId, type),
+    INDEX idx_pictureId_type (pictureId, type),
+    INDEX idx_userId_type_time (userId, type, createTime)
+) comment '图片互动（点赞/收藏）' collate = utf8mb4_unicode_ci;
+
 -- 兜底:把现有图片上已经使用、但不在种子列表里的分类 / 标签补进字典表,
 -- 避免历史数据在编辑时因为不在选项列表里而无法保存
 INSERT IGNORE INTO `category` (name, sortOrder)

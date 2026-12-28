@@ -226,3 +226,78 @@ export async function permanentDeletePictureUsingPost(
     ...(options || {}),
   })
 }
+
+/** togglePictureInteract POST /api/picture/interact/toggle */
+export async function togglePictureInteractUsingPost(
+  body: API.PictureInteractRequest,
+  options?: { [key: string]: any }
+) {
+  return request<API.BaseResponsePictureInteractResult_>('/api/picture/interact/toggle', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    data: body,
+    ...(options || {}),
+  })
+}
+
+/** listFavoritePicturePage POST /api/picture/favorite/list/page */
+export async function listFavoritePicturePageUsingPost(
+  body: API.PictureFavoriteQueryRequest,
+  options?: { [key: string]: any }
+) {
+  return request<API.BaseResponsePagePictureVO_>('/api/picture/favorite/list/page', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    data: body,
+    ...(options || {}),
+  })
+}
+
+/** batchReviewPictures POST /api/picture/batch/review */
+export async function batchReviewPicturesUsingPost(
+  body: API.PictureBatchReviewRequest,
+  options?: { [key: string]: any }
+) {
+  return request<API.BaseResponseInteger_>('/api/picture/batch/review', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    data: body,
+    ...(options || {}),
+  })
+}
+
+/** batchEditPictures POST /api/picture/batch/edit */
+export async function batchEditPicturesUsingPost(
+  body: API.PictureBatchEditRequest,
+  options?: { [key: string]: any }
+) {
+  return request<API.BaseResponseInteger_>('/api/picture/batch/edit', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    data: body,
+    ...(options || {}),
+  })
+}
+
+/** batchDeletePictures POST /api/picture/batch/delete */
+export async function batchDeletePicturesUsingPost(
+  body: API.PictureBatchDeleteRequest,
+  options?: { [key: string]: any }
+) {
+  return request<API.BaseResponseInteger_>('/api/picture/batch/delete', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    data: body,
+    ...(options || {}),
+  })
+}

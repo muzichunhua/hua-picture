@@ -82,6 +82,22 @@ create table if not exists picture
 ) comment '图片' collate = utf8mb4_unicode_ci;
 
 -- ============================================================
+-- 图片互动表(点赞 / 收藏)
+-- type: 1-点赞, 2-收藏; 同一用户对同一图片同一类型只保留一条
+-- ============================================================
+create table if not exists picture_interact
+(
+    id         bigint auto_increment comment 'id' primary key,
+    pictureId  bigint                              not null comment '图片 id',
+    userId     bigint                              not null comment '用户 id',
+    type       tinyint                             not null comment '互动类型：1-点赞 2-收藏',
+    createTime datetime default CURRENT_TIMESTAMP  not null comment '创建时间',
+    UNIQUE KEY uk_picture_user_type (pictureId, userId, type),
+    INDEX idx_pictureId_type (pictureId, type),
+    INDEX idx_userId_type_time (userId, type, createTime)
+) comment '图片互动（点赞/收藏）' collate = utf8mb4_unicode_ci;
+
+-- ============================================================
 -- 空间表
 -- ============================================================
 create table if not exists space

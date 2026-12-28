@@ -10,7 +10,7 @@
       <div class="picture-sample">
         <a-image
           class="sample-img"
-          :src="toDisplayUrl(picture.url)"
+          :src="toThumbUrl({ url: picture.url })"
           :preview="{ src: picture.url }"
           :fallback="picture.url"
           :alt="picture.name"
@@ -78,7 +78,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
 import { FileImageOutlined } from '@ant-design/icons-vue'
 import { doPictureReviewUsingPost, getPictureByIdUsingGet } from '@/api/pictureController'
-import { formatSize, toDisplayUrl } from '@/utils/format'
+import { formatSize, toThumbUrl } from '@/utils/format'
 
 const route = useRoute()
 const router = useRouter()

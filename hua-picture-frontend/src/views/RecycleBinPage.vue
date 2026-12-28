@@ -17,7 +17,7 @@
           <a-space>
             <img
               class="thumb"
-              :src="toDisplayUrl(record.url)"
+              :src="toThumbUrl({ url: record.url })"
               :data-origin="record.url"
               :alt="record.name"
               @error="onImgError"
@@ -61,7 +61,7 @@ import {
   restorePictureUsingPost,
   permanentDeletePictureUsingPost,
 } from '@/api/pictureController'
-import { formatTime, toDisplayUrl } from '@/utils/format'
+import { formatTime, toThumbUrl } from '@/utils/format'
 
 /** 回收站保留天数(与后端定时清理一致) */
 const KEEP_DAYS = 7

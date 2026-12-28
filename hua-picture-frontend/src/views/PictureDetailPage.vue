@@ -20,11 +20,35 @@
           :alt="picture.name"
           class="stage-img"
         />
-        <!-- 登录后可下载原图 -->
+        <!-- 登录后可下载原图,同时可以点赞 / 收藏 -->
         <div v-if="loginUserStore.loginUser" class="stage-actions">
           <a-button v-magnetic :loading="downloading" @click="downloadPicture">
             <template #icon><DownloadOutlined /></template>
             下载图片
+          </a-button>
+          <a-button
+            v-magnetic
+            :class="{ 'interact-on': picture.liked }"
+            :disabled="interactBusy"
+            @click="toggleInteract(1)"
+          >
+            <template #icon>
+              <HeartFilled v-if="picture.liked" />
+              <HeartOutlined v-else />
+            </template>
+            {{ picture.liked ? '已点赞' : '点赞' }} {{ picture.likeCount ?? 0 }}
+          </a-button>
+          <a-button
+            v-magnetic
+            :class="{ 'interact-on favorite': picture.favorited }"
+            :disabled="interactBusy"
+            @click="toggleInteract(2)"
+          >
+            <template #icon>
+              <StarFilled v-if="picture.favorited" />
+              <StarOutlined v-else />
+            </template>
+            {{ picture.favorited ? '已收藏' : '收藏' }} {{ picture.favoriteCount ?? 0 }}
           </a-button>
         </div>
       </div>
@@ -131,10 +155,15 @@ import {
   DownloadOutlined,
   EditOutlined,
   FileImageOutlined,
+  HeartFilled,
+  HeartOutlined,
+  StarFilled,
+  StarOutlined,
 } from '@ant-design/icons-vue'
 import {
   deletePictureUsingPost,
   getPictureVoByIdUsingGet,
+  togglePictureInteractUsingPost,
 } from '@/api/pictureController'
 import request from '@/request'
 import { formatSize, formatTime, toDisplayUrl } from '@/utils/format'
@@ -147,7 +176,36 @@ const loginUserStore = useLoginUserStore()
 const picture = ref<API.PictureVO | null>(null)
 const loading = ref(false)
 const downloading = ref(false)
+const interactBusy = ref(false)
 const metaOpen = ref(true)
+
+/** 点赞 / 收藏切换:直接更新当前详情数据,给出即时反馈 */
+const toggleInteract = async (type: 1 | 2) => {
+  if (!picture.value?.id || interactBusy.value) {
+    return
+  }
+  interactBusy.value = true
+  try {
+    const res = await togglePictureInteractUsingPost({ pictureId: picture.value.id, type })
+    if (res.data.code === 0 && res.data.data) {
+      const { active, count } = res.data.data
+      if (type === 1) {
+        picture.value.liked = active
+        picture.value.likeCount = count
+      } else {
+        picture.value.favorited = active
+        picture.value.favoriteCount = count
+      }
+      message.success(active ? (type === 1 ? '已点赞' : '已收藏') : '已取消', 1.2)
+    } else {
+      message.error(res.data.message || '操作失败')
+    }
+  } catch {
+    // 网络异常已由 request 拦截器统一提示
+  } finally {
+    interactBusy.value = false
+  }
+}
 
 /** id 是雪花 Long,超出 JS 安全整数范围,必须按字符串原样传递(后端按 Long 解析) */
 const pictureId = computed(() => String(route.params.id))
@@ -311,8 +369,23 @@ onMounted(loadData)
 /* 下载按钮:居中排在画卷下方 */
 .stage-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
+  gap: 12px;
   margin-top: 16px;
+}
+
+/* 详情页互动按钮选中态:点赞用印泥红,收藏用赭石 */
+.stage-actions :deep(.interact-on) {
+  color: var(--seal);
+  border-color: rgba(166, 59, 47, 0.5);
+  background: rgba(166, 59, 47, 0.06);
+}
+
+.stage-actions :deep(.interact-on.favorite) {
+  color: var(--ochre);
+  border-color: rgba(176, 122, 79, 0.5);
+  background: rgba(176, 122, 79, 0.08);
 }
 
 /* 信息区 */

@@ -112,4 +112,36 @@ public interface PictureService extends IService<Picture> {
     void doPictureReview(PictureReviewRequest pictureReviewRequest, User loginUser);
 
     void fillReviewParams(Picture picture, User loginUser);
+
+    /**
+     * 填充图片互动信息(点赞数/收藏数/当前用户是否点赞、收藏)
+     *
+     * @param pictureVOList 图片封装列表
+     */
+    void fillInteractInfo(List<PictureVO> pictureVOList);
+
+    /**
+     * 只填充当前用户的点赞/收藏状态(liked/favorited),不动数量;
+     * 用于命中缓存的列表:缓存里的个人状态属于首次写入者,返回前必须按当前登录用户覆盖
+     */
+    void fillUserInteractState(List<PictureVO> pictureVOList);
+
+    /**
+     * 分页查询当前用户收藏的图片
+     */
+    Page<PictureVO> listFavoritePicturePage(long pageNum, long pageSize, User loginUser);
+
+    /**
+     * 批量审核图片(仅管理员;已是目标状态的图片自动跳过)
+     *
+     * @return 实际更新成功的数量
+     */
+    int batchReviewPictures(List<Long> ids, Integer reviewStatus, String reviewMessage, User loginUser);
+
+    /**
+     * 批量修改图片分类/标签(仅管理员;字段为 null 表示不修改)
+     *
+     * @return 实际更新的数量
+     */
+    int batchEditPictures(List<Long> ids, String category, List<String> tags, User loginUser);
 }

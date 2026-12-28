@@ -75,7 +75,6 @@ hua_picture/
 │   │   └── views/                # 页面(首页、发现、上传、编辑、空间、管理后台等)
 │   └── vite.config.ts
 ├── deploy/nginx/                 # Nginx 站点与安全响应头配置参考
-└── docs/                         # 项目文档
 ```
 
 ## 快速开始
@@ -186,5 +185,4 @@ npm run format       # prettier 格式化 src/
 
 ## 文档
 
-- `docs/` 目录(首页内容策划等)
 - `hua-picture-frontend/docs/home-content.md`

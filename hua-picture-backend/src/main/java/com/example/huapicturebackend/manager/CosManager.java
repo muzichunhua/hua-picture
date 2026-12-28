@@ -63,6 +63,14 @@ public class CosManager {
         compressRule.setBucket(cosClientConfig.getBucket());
         compressRule.setFileId(webpKey);
         rules.add(compressRule);
+        // 缩略图:列表/瀑布流展示用,最长边限制在 600px 内并转 webp,大幅降低列表流量
+        // (thumbnail/600x600> 表示仅当图片超过 600x600 时才等比缩小)
+        String thumbKey = FileUtil.mainName(key) + "_thumb.webp";
+        PicOperations.Rule thumbRule = new PicOperations.Rule();
+        thumbRule.setRule("imageMogr2/thumbnail/600x600>/format/webp/quality/80");
+        thumbRule.setBucket(cosClientConfig.getBucket());
+        thumbRule.setFileId(thumbKey);
+        rules.add(thumbRule);
         // 构造处理参数
         picOperations.setRules(rules);
         putObjectRequest.setPicOperations(picOperations);

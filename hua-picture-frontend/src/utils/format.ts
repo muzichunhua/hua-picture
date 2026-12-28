@@ -40,3 +40,14 @@ export const toDisplayUrl = (url?: string) => {
   }
   return url.substring(0, dotIndex) + '.webp'
 }
+
+/**
+ * 列表缩略图地址:优先使用后端返回的 thumbUrl(上传时数据万象生成的 600px webp),
+ * 老图无 thumbUrl 时退化为原图的 webp 变体
+ */
+export const toThumbUrl = (picture?: { thumbUrl?: string; url?: string }) => {
+  if (picture?.thumbUrl) {
+    return picture.thumbUrl
+  }
+  return toDisplayUrl(picture?.url)
+}

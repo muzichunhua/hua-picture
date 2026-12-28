@@ -6,6 +6,7 @@ import {
   CompassOutlined,
   HomeOutlined,
   PictureOutlined,
+  StarOutlined,
 } from '@ant-design/icons-vue'
 import BasicLayout from '@/layouts/BasicLayout.vue'
 import UserLayout from '@/layouts/UserLayout.vue'
@@ -49,6 +50,13 @@ const router = createRouter({
           name: 'gallery',
           component: () => import('@/views/GalleryView.vue'),
           meta: { title: '作品', icon: markRaw(PictureOutlined), access: 'login' },
+        },
+        {
+          // 我的收藏:点过收藏的图片
+          path: 'favorites',
+          name: 'favorites',
+          component: () => import('@/views/FavoritePicturePage.vue'),
+          meta: { title: '收藏', icon: markRaw(StarOutlined), access: 'login' },
         },
         {
           // 我的空间:私有空间 + 团队空间入口,出现在顶部菜单

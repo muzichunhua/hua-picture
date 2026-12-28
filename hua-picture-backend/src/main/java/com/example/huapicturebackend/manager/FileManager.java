@@ -101,7 +101,7 @@ public class FileManager {
     /**
      * 删除图片的 COS 对象
      * <p>
-     * 上传时开启了数据万象压缩,原图旁会多一个 `.webp` 变体对象,
+     * 上传时开启了数据万象压缩,原图旁会多一个 `.webp` 变体对象和一个 `_thumb.webp` 缩略图对象,
      * 一并删除(删除不存在的对象无副作用)。
      *
      * @param pictureUrl 数据库中的完整 url
@@ -112,10 +112,11 @@ public class FileManager {
         }
         String hostPrefix = cosClientConfig.getHost() + "/";
         String key = pictureUrl.startsWith(hostPrefix) ? pictureUrl.substring(hostPrefix.length()) : pictureUrl;
-        // 原图 + 数据万象压缩生成的 webp 变体(同路径,扩展名换成 .webp;实测规则,如 xxx.jpg -> xxx.webp)
+        // 原图 + 数据万象压缩生成的 webp 变体 + 列表缩略图变体
+        // (同路径,扩展名换成 .webp / _thumb.webp;实测规则,如 xxx.jpg -> xxx.webp)
         int dotIndex = key.lastIndexOf('.');
-        String webpKey = dotIndex > 0 ? key.substring(0, dotIndex) + ".webp" : key + ".webp";
-        String[] keys = {key, webpKey};
+        String base = dotIndex > 0 ? key.substring(0, dotIndex) : key;
+        String[] keys = {key, base + ".webp", base + "_thumb.webp"};
         for (String k : keys) {
             try {
                 cosManager.deleteObject(k);

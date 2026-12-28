@@ -8,7 +8,7 @@
     <a-card v-if="picture" class="edit-card frosted-panel">
       <!-- 画作小样 -->
       <div class="picture-sample">
-        <img class="sample-img" :src="toDisplayUrl(picture.url)" :alt="picture.name" />
+        <img class="sample-img" :src="toThumbUrl({ url: picture.url })" :alt="picture.name" />
         <div class="sample-meta">
           <div class="sample-name">{{ picture.name || '未命名' }}</div>
           <div class="sample-size">
@@ -89,7 +89,7 @@ import type { FormInstance } from 'ant-design-vue'
 import { FileImageOutlined } from '@ant-design/icons-vue'
 import { editPictureUsingPost, getPictureVoByIdUsingGet } from '@/api/pictureController'
 import { useTagCategoryStore } from '@/stores/useTagCategoryStore'
-import { formatSize, toDisplayUrl } from '@/utils/format'
+import { formatSize, toThumbUrl } from '@/utils/format'
 
 const route = useRoute()
 const router = useRouter()

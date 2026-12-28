@@ -23,6 +23,7 @@ import com.example.huapicturebackend.model.enums.SpaceRoleEnum;
 import com.example.huapicturebackend.model.enums.SpaceTypeEnum;
 import com.example.huapicturebackend.model.vo.SpaceVO;
 import com.example.huapicturebackend.model.vo.UserVO;
+import com.example.huapicturebackend.service.PictureInteractService;
 import com.example.huapicturebackend.service.PictureService;
 import com.example.huapicturebackend.service.SpaceService;
 import com.example.huapicturebackend.service.SpaceUserService;
@@ -75,6 +76,9 @@ public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space>
     // Mapper 不参与服务层依赖链,直接注入用于物理删除
     @Resource
     private PictureMapper pictureMapper;
+
+    @Resource
+    private PictureInteractService pictureInteractService;
 
     @Resource
     private TransactionTemplate transactionTemplate;
@@ -351,6 +355,8 @@ public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space>
                         .map(Picture::getId)
                         .collect(Collectors.toList());
                 pictureMapper.deletePhysicalByIds(pictureIdList);
+                // 清理空间内图片的互动记录(点赞/收藏)
+                pictureInteractService.deleteByPictureIds(pictureIdList);
             }
             return true;
         });

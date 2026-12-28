@@ -1,6 +1,7 @@
 package com.example.huapicturebackend.controller;
 
 
+import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.json.JSONUtil;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -23,9 +24,11 @@ import com.example.huapicturebackend.model.entity.Picture;
 import com.example.huapicturebackend.model.entity.Space;
 import com.example.huapicturebackend.model.entity.User;
 import com.example.huapicturebackend.model.enums.PictureReviewStatusEnum;
+import com.example.huapicturebackend.model.vo.PictureInteractResult;
 import com.example.huapicturebackend.model.vo.PictureTagCategory;
 import com.example.huapicturebackend.model.vo.PictureVO;
 import com.example.huapicturebackend.service.CategoryService;
+import com.example.huapicturebackend.service.PictureInteractService;
 import com.example.huapicturebackend.service.SpaceService;
 import com.example.huapicturebackend.service.TagService;
 import com.example.huapicturebackend.service.UserService;
@@ -46,8 +49,14 @@ import java.util.concurrent.TimeUnit;
 @RestController
 @RequestMapping("/picture")
 public class PictureController {
+
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(PictureController.class);
+
     @Resource
     private PictureService pictureService;
+
+    @Resource
+    private PictureInteractService pictureInteractService;
     @Resource
     private UserService userService;
     @Resource
@@ -196,6 +205,9 @@ public class PictureController {
     /**
      * 分页获取图片列表（仅管理员可用）
      */
+    /**
+     * 分页获取图片列表（仅管理员可用）
+     */
     @PostMapping("/list/page")
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
     public BaseResponse<Page<Picture>> listPictureByPage(@RequestBody PictureQueryRequest pictureQueryRequest) {
@@ -288,7 +300,7 @@ public class PictureController {
         // 1. 查询本地缓存（Caffeine）
         String cachedValue = pictureCacheManager.getLocal(cacheKey);
         if (cachedValue != null) {
-            return ResultUtils.success(parseCachedPage(cachedValue));
+            return ResultUtils.success(fillInteractForCachedPage(parseCachedPage(cachedValue)));
         }
 
         // 2. 查询分布式缓存（Redis）
@@ -297,7 +309,7 @@ public class PictureController {
         if (cachedValue != null) {
             // 如果命中 Redis，存入本地缓存并返回
             pictureCacheManager.putLocal(cacheKey, cachedValue);
-            return ResultUtils.success(parseCachedPage(cachedValue));
+            return ResultUtils.success(fillInteractForCachedPage(parseCachedPage(cachedValue)));
         }
 
         // 3. 查询数据库
@@ -336,14 +348,14 @@ public class PictureController {
         // 1. 本地缓存
         String cachedValue = pictureCacheManager.getSearch(cacheKey);
         if (cachedValue != null) {
-            return parseCachedPage(cachedValue);
+            return fillInteractForCachedPage(parseCachedPage(cachedValue));
         }
         // 2. Redis
         ValueOperations<String, String> valueOps = stringRedisTemplate.opsForValue();
         cachedValue = valueOps.get(cacheKey);
         if (cachedValue != null) {
             pictureCacheManager.putSearch(cacheKey, cachedValue);
-            return parseCachedPage(cachedValue);
+            return fillInteractForCachedPage(parseCachedPage(cachedValue));
         }
 
         // 3. 查库:第 1 页算总数,后续分页复用缓存的总数,省掉一次全表扫描
@@ -382,7 +394,20 @@ public class PictureController {
      */
     @SuppressWarnings("unchecked")
     private static Page<PictureVO> parseCachedPage(String cachedValue) {
-        return JSONUtil.toBean(cachedValue, Page.class);
+        // 反序列化为带类型的 PictureVO,便于按当前用户重新填充点赞/收藏状态
+        return JSONUtil.toBean(cachedValue, new cn.hutool.core.lang.TypeReference<Page<PictureVO>>() {
+        }, false);
+    }
+
+    /**
+     * 命中缓存的列表页:缓存中的点赞/收藏数和个人状态可能属于首次写入者/已过期,
+     * 每次返回前按当前登录用户重新填充,保证"我的点赞/收藏"状态正确、计数尽量新鲜
+     */
+    private Page<PictureVO> fillInteractForCachedPage(Page<PictureVO> page) {
+        if (page != null && page.getRecords() != null) {
+            pictureService.fillInteractInfo(page.getRecords());
+        }
+        return page;
     }
 
     /**
@@ -472,6 +497,107 @@ public class PictureController {
         // 恢复的公共图片重新可见,清缓存
         pictureCacheManager.clearListCache();
         return ResultUtils.success(true);
+    }
+
+    /**
+     * 切换点赞 / 收藏状态(登录用户;对空间图片需有查看权限)
+     */
+    @PostMapping("/interact/toggle")
+    public BaseResponse<PictureInteractResult> togglePictureInteract(@RequestBody PictureInteractRequest interactRequest,
+                                                                     HttpServletRequest request) {
+        ThrowUtils.throwIf(interactRequest == null || interactRequest.getPictureId() == null
+                || interactRequest.getPictureId() <= 0, ErrorCode.PARAMS_ERROR);
+        User loginUser = userService.getLoginUser(request);
+        Picture picture = pictureService.getById(interactRequest.getPictureId());
+        ThrowUtils.throwIf(picture == null, ErrorCode.NOT_FOUND_ERROR, "图片不存在");
+        // 校验查看权限:不能对无权查看的空间图片点赞/收藏
+        pictureService.checkPictureViewPermission(picture, loginUser);
+        PictureInteractService.InteractiveState state = pictureInteractService.toggle(
+                interactRequest.getPictureId(), interactRequest.getType(), loginUser.getId());
+        PictureInteractResult result = new PictureInteractResult();
+        result.setActive(state.active());
+        result.setCount(state.count());
+        return ResultUtils.success(result);
+    }
+
+    /**
+     * 分页获取当前用户收藏的图片(仅登录用户,只返回仍可见的图片)
+     */
+    @PostMapping("/favorite/list/page")
+    public BaseResponse<Page<PictureVO>> listFavoritePicturePage(@RequestBody(required = false) PictureFavoriteQueryRequest queryRequest,
+                                                                 HttpServletRequest request) {
+        User loginUser = userService.getLoginUser(request);
+        int pageNum = queryRequest == null || queryRequest.getPageNum() == null || queryRequest.getPageNum() < 1
+                ? 1 : queryRequest.getPageNum();
+        int pageSize = queryRequest == null || queryRequest.getPageSize() == null || queryRequest.getPageSize() < 1
+                ? 12 : queryRequest.getPageSize();
+        // 每页最多 50 条,与全局分页上限对齐
+        pageSize = Math.min(pageSize, 50);
+        Page<PictureVO> page = pictureService.listFavoritePicturePage(pageNum, pageSize, loginUser);
+        return ResultUtils.success(page);
+    }
+
+    /**
+     * 批量审核图片(仅管理员;已是目标状态的图片自动跳过)
+     */
+    @PostMapping("/batch/review")
+    @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
+    public BaseResponse<Integer> batchReviewPictures(@RequestBody PictureBatchReviewRequest batchReviewRequest,
+                                                     HttpServletRequest request) {
+        ThrowUtils.throwIf(batchReviewRequest == null, ErrorCode.PARAMS_ERROR);
+        User loginUser = userService.getLoginUser(request);
+        int updated = pictureService.batchReviewPictures(batchReviewRequest.getIds(),
+                batchReviewRequest.getReviewStatus(), batchReviewRequest.getReviewMessage(), loginUser);
+        // 审核后清缓存,通过的新图立即可见
+        pictureCacheManager.clearAll();
+        return ResultUtils.success(updated);
+    }
+
+    /**
+     * 批量修改图片分类/标签(仅管理员;字段为 null 表示不修改)
+     */
+    @PostMapping("/batch/edit")
+    @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
+    public BaseResponse<Integer> batchEditPictures(@RequestBody PictureBatchEditRequest batchEditRequest,
+                                                   HttpServletRequest request) {
+        ThrowUtils.throwIf(batchEditRequest == null, ErrorCode.PARAMS_ERROR);
+        User loginUser = userService.getLoginUser(request);
+        int updated = pictureService.batchEditPictures(batchEditRequest.getIds(),
+                batchEditRequest.getCategory(), batchEditRequest.getTags(), loginUser);
+        pictureCacheManager.clearAll();
+        return ResultUtils.success(updated);
+    }
+
+    /**
+     * 批量删除图片(仅管理员;逐条逻辑删除进回收站,保留 COS 与额度)
+     */
+    @PostMapping("/batch/delete")
+    @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
+    public BaseResponse<Integer> batchDeletePictures(@RequestBody PictureBatchDeleteRequest batchDeleteRequest,
+                                                     HttpServletRequest request) {
+        ThrowUtils.throwIf(batchDeleteRequest == null
+                || CollUtil.isEmpty(batchDeleteRequest.getIds()), ErrorCode.PARAMS_ERROR, "请选择要删除的图片");
+        ThrowUtils.throwIf(batchDeleteRequest.getIds().size() > 200, ErrorCode.PARAMS_ERROR, "单次最多处理 200 张图片");
+        User loginUser = userService.getLoginUser(request);
+        int deleted = 0;
+        for (Long id : batchDeleteRequest.getIds()) {
+            if (id == null || id <= 0) {
+                continue;
+            }
+            Picture picture = pictureService.getById(id);
+            if (picture == null) {
+                continue;
+            }
+            try {
+                pictureService.deletePicture(id, loginUser);
+                deleted++;
+            } catch (Exception e) {
+                // 单张删除失败不影响其余图片
+                log.warn("批量删除图片失败, id = {}", id, e);
+            }
+        }
+        pictureCacheManager.clearAll();
+        return ResultUtils.success(deleted);
     }
 
     /**

@@ -229,6 +229,49 @@ declare namespace API {
     userId?: number
   }
 
+  type PictureInteractRequest = {
+    pictureId?: number
+    type?: number
+  }
+
+  type PictureInteractResult = {
+    active?: boolean
+    count?: number
+  }
+
+  type PictureBatchReviewRequest = {
+    ids?: number[]
+    reviewMessage?: string
+    reviewStatus?: number
+  }
+
+  type PictureBatchEditRequest = {
+    ids?: number[]
+    category?: string
+    tags?: string[]
+  }
+
+  type PictureBatchDeleteRequest = {
+    ids?: number[]
+  }
+
+  type PictureFavoriteQueryRequest = {
+    pageNum?: number
+    pageSize?: number
+  }
+
+  type BaseResponseInteger_ = {
+    code?: number
+    data?: number
+    message?: string
+  }
+
+  type BaseResponsePictureInteractResult_ = {
+    code?: number
+    data?: PictureInteractResult
+    message?: string
+  }
+
   type PictureEditRequest = {
     category?: string
     id?: number
@@ -285,8 +328,12 @@ declare namespace API {
     category?: string
     createTime?: string
     editTime?: string
+    favoriteCount?: number
+    favorited?: boolean
     id?: number
     introduction?: string
+    likeCount?: number
+    liked?: boolean
     name?: string
     permissionList?: string[]
     picFormat?: string
@@ -298,6 +345,7 @@ declare namespace API {
     reviewStatus?: number
     spaceId?: number
     tags?: string[]
+    thumbUrl?: string
     updateTime?: string
     url?: string
     user?: UserVO

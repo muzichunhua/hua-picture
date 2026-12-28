@@ -19,13 +19,16 @@ import com.example.huapicturebackend.model.dto.picture.PictureQueryRequest;
 import com.example.huapicturebackend.model.dto.picture.PictureReviewRequest;
 import com.example.huapicturebackend.model.dto.picture.PictureUploadRequest;
 import com.example.huapicturebackend.model.dto.picture.UploadPictureResult;
+import com.example.huapicturebackend.manager.auth.StpKit;
 import com.example.huapicturebackend.model.entity.Picture;
+import com.example.huapicturebackend.model.entity.PictureInteract;
 import com.example.huapicturebackend.model.entity.Space;
 import com.example.huapicturebackend.model.entity.User;
 import com.example.huapicturebackend.model.enums.PictureReviewStatusEnum;
 import com.example.huapicturebackend.model.vo.PictureVO;
 import com.example.huapicturebackend.model.vo.UserVO;
 import com.example.huapicturebackend.service.CategoryService;
+import com.example.huapicturebackend.service.PictureInteractService;
 import com.example.huapicturebackend.service.PictureService;
 import com.example.huapicturebackend.service.SpaceService;
 import com.example.huapicturebackend.service.TagService;
@@ -38,6 +41,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
@@ -99,6 +103,12 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
 
     @Resource
     private TransactionTemplate transactionTemplate;
+
+    @Resource
+    private PictureInteractService pictureInteractService;
+
+    /** 批量操作单次最多处理的图片数量 */
+    private static final int MAX_BATCH_SIZE = 200;
 
     @Override
     public PictureVO uploadPicture(MultipartFile multipartFile, PictureUploadRequest pictureUploadRequest, User loginUser) {
@@ -398,6 +408,8 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         });
         // 清理 COS 对象(物理删除,不可恢复)
         fileManager.deletePictureObject(picture.getUrl());
+        // 清理互动记录(点赞/收藏)
+        pictureInteractService.deleteByPictureIds(Collections.singletonList(pictureId));
     }
 
     /**
@@ -431,6 +443,8 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
                 });
                 // 清理 COS 对象
                 fileManager.deletePictureObject(picture.getUrl());
+                // 清理互动记录(点赞/收藏)
+                pictureInteractService.deleteByPictureIds(Collections.singletonList(picture.getId()));
             } catch (Exception e) {
                 // 单张失败不影响整体,下个周期继续尝试
                 log.error("回收站清理图片失败, id = {}", picture.getId(), e);
@@ -487,6 +501,8 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
             User user = userService.getById(userId);
             pictureVO.setUser(buildPublicUserVO(user));
         }
+        // 填充点赞/收藏信息(单条查询)
+        fillInteractInfo(Collections.singletonList(pictureVO));
         return pictureVO;
     }
 
@@ -519,8 +535,222 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
             }
             pictureVO.setUser(buildPublicUserVO(user));
         });
+        // 3. 批量填充点赞/收藏数及当前用户状态(避免 N+1 查询)
+        fillInteractInfo(pictureVOList);
         pictureVOPage.setRecords(pictureVOList);
         return pictureVOPage;
+    }
+
+    /**
+     * 批量填充图片互动信息(点赞数/收藏数/当前登录用户是否点赞、收藏)
+     */
+    @Override
+    public void fillInteractInfo(List<PictureVO> pictureVOList) {
+        if (CollUtil.isEmpty(pictureVOList)) {
+            return;
+        }
+        List<Long> pictureIds = pictureVOList.stream()
+                .map(PictureVO::getId)
+                .filter(java.util.Objects::nonNull)
+                .collect(Collectors.toList());
+        if (CollUtil.isEmpty(pictureIds)) {
+            return;
+        }
+        // 1. 批量统计点赞数 / 收藏数
+        Map<Long, Long> likeCountMap = pictureInteractService.countByPictures(pictureIds, PictureInteract.TYPE_LIKE);
+        Map<Long, Long> favoriteCountMap = pictureInteractService.countByPictures(pictureIds, PictureInteract.TYPE_FAVORITE);
+        for (PictureVO vo : pictureVOList) {
+            Long id = vo.getId();
+            vo.setLikeCount(likeCountMap.getOrDefault(id, 0L));
+            vo.setFavoriteCount(favoriteCountMap.getOrDefault(id, 0L));
+        }
+        // 2. 按当前登录用户填充已点赞 / 收藏状态
+        fillUserInteractState(pictureVOList);
+    }
+
+    /**
+     * 只填充当前用户的点赞/收藏状态(liked/favorited),不动数量
+     */
+    @Override
+    public void fillUserInteractState(List<PictureVO> pictureVOList) {
+        if (CollUtil.isEmpty(pictureVOList)) {
+            return;
+        }
+        List<Long> pictureIds = pictureVOList.stream()
+                .map(PictureVO::getId)
+                .filter(java.util.Objects::nonNull)
+                .collect(Collectors.toList());
+        if (CollUtil.isEmpty(pictureIds)) {
+            return;
+        }
+        Set<Long> likedIds = Collections.emptySet();
+        Set<Long> favoritedIds = Collections.emptySet();
+        Object loginId = StpKit.SPACE.getLoginIdDefaultNull();
+        if (loginId != null) {
+            try {
+                long loginUserId = Long.parseLong(String.valueOf(loginId));
+                likedIds = pictureInteractService.listInteractedPictureIds(loginUserId, PictureInteract.TYPE_LIKE, pictureIds);
+                favoritedIds = pictureInteractService.listInteractedPictureIds(loginUserId, PictureInteract.TYPE_FAVORITE, pictureIds);
+            } catch (NumberFormatException ignored) {
+                // 登录标识异常按未登录处理
+            }
+        }
+        for (PictureVO vo : pictureVOList) {
+            Long id = vo.getId();
+            vo.setLiked(likedIds.contains(id));
+            vo.setFavorited(favoritedIds.contains(id));
+        }
+    }
+
+    /**
+     * 分页查询当前用户收藏的图片(按收藏时间倒序)
+     */
+    @Override
+    public Page<PictureVO> listFavoritePicturePage(long pageNum, long pageSize, User loginUser) {
+        ThrowUtils.throwIf(loginUser == null, ErrorCode.NO_AUTH_ERROR);
+        // 1. 查询收藏关系(按收藏时间倒序分页)
+        Page<PictureInteract> interactPage = pictureInteractService.pageByUser(
+                loginUser.getId(), PictureInteract.TYPE_FAVORITE, pageNum, pageSize);
+        Page<PictureVO> result = new Page<>(pageNum, pageSize, interactPage.getTotal());
+        List<Long> pictureIds = interactPage.getRecords().stream()
+                .map(PictureInteract::getPictureId)
+                .collect(Collectors.toList());
+        if (CollUtil.isEmpty(pictureIds)) {
+            result.setRecords(Collections.emptyList());
+            return result;
+        }
+        // 2. 仅返回仍存在且当前用户可见的图片(公共图库已过审,或本人作品;空间图片需有查看权限)
+        List<Picture> pictures = this.listByIds(pictureIds);
+        Map<Long, Picture> pictureMap = pictures.stream().collect(Collectors.toMap(Picture::getId, p -> p));
+        List<Picture> visiblePictures = new ArrayList<>();
+        for (Long id : pictureIds) {
+            Picture picture = pictureMap.get(id);
+            if (picture == null) {
+                continue;
+            }
+            if (!canViewPicture(picture, loginUser)) {
+                continue;
+            }
+            visiblePictures.add(picture);
+        }
+        if (CollUtil.isEmpty(visiblePictures)) {
+            result.setRecords(Collections.emptyList());
+            return result;
+        }
+        // 3. 关联作者 + 互动信息
+        Set<Long> userIdSet = visiblePictures.stream().map(Picture::getUserId).collect(Collectors.toSet());
+        Map<Long, List<User>> userIdUserListMap = userService.listByIds(userIdSet).stream()
+                .collect(Collectors.groupingBy(User::getId));
+        List<PictureVO> voList = visiblePictures.stream().map(PictureVO::objToVo).collect(Collectors.toList());
+        for (PictureVO vo : voList) {
+            List<User> users = userIdUserListMap.get(vo.getUserId());
+            vo.setUser(buildPublicUserVO(users == null || users.isEmpty() ? null : users.get(0)));
+        }
+        fillInteractInfo(voList);
+        result.setRecords(voList);
+        return result;
+    }
+
+    /**
+     * 判断图片是否对当前用户可见(用于收藏列表等跨图库聚合场景)
+     * 公共图库: 已过审 或 本人作品 或 管理员;空间图片: 校验空间查看权限
+     */
+    private boolean canViewPicture(Picture picture, User loginUser) {
+        Long spaceId = picture.getSpaceId();
+        if (spaceId == null) {
+            if (userService.isAdmin(loginUser)) {
+                return true;
+            }
+            if (picture.getUserId() != null && picture.getUserId().equals(loginUser.getId())) {
+                return true;
+            }
+            return Integer.valueOf(PictureReviewStatusEnum.PASS.getValue()).equals(picture.getReviewStatus());
+        }
+        Space space = spaceService.getById(spaceId);
+        if (space == null) {
+            return false;
+        }
+        try {
+            spaceUserAuthManager.checkSpaceViewPermission(space, loginUser);
+            return true;
+        } catch (BusinessException e) {
+            return false;
+        }
+    }
+
+    /**
+     * 批量审核图片(仅管理员;已是目标状态的图片自动跳过)
+     */
+    @Override
+    public int batchReviewPictures(List<Long> ids, Integer reviewStatus, String reviewMessage, User loginUser) {
+        ThrowUtils.throwIf(loginUser == null, ErrorCode.NO_AUTH_ERROR);
+        ThrowUtils.throwIf(!userService.isAdmin(loginUser), ErrorCode.NO_AUTH_ERROR);
+        ThrowUtils.throwIf(CollUtil.isEmpty(ids), ErrorCode.PARAMS_ERROR, "请选择要审核的图片");
+        ThrowUtils.throwIf(ids.size() > MAX_BATCH_SIZE, ErrorCode.PARAMS_ERROR,
+                "单次最多处理 " + MAX_BATCH_SIZE + " 张图片");
+        PictureReviewStatusEnum statusEnum = PictureReviewStatusEnum.getEnumByValue(reviewStatus);
+        ThrowUtils.throwIf(statusEnum == null || PictureReviewStatusEnum.REVIEWING.equals(statusEnum),
+                ErrorCode.PARAMS_ERROR, "审核状态只能是通过或拒绝");
+        String message = StrUtil.isBlank(reviewMessage) ? null : reviewMessage.trim();
+        ThrowUtils.throwIf(message != null && message.length() > 512, ErrorCode.PARAMS_ERROR, "审核备注过长");
+        List<Picture> pictures = this.listByIds(ids);
+        ThrowUtils.throwIf(CollUtil.isEmpty(pictures), ErrorCode.NOT_FOUND_ERROR, "图片不存在");
+        Date now = new Date();
+        int updated = 0;
+        for (Picture picture : pictures) {
+            // 已是目标状态则跳过,统计实际变更数量
+            if (reviewStatus.equals(picture.getReviewStatus())) {
+                continue;
+            }
+            boolean result = this.lambdaUpdate()
+                    .eq(Picture::getId, picture.getId())
+                    .set(Picture::getReviewStatus, reviewStatus)
+                    .set(Picture::getReviewMessage, message)
+                    .set(Picture::getReviewerId, loginUser.getId())
+                    .set(Picture::getReviewTime, now)
+                    .update();
+            if (result) {
+                updated++;
+            }
+        }
+        return updated;
+    }
+
+    /**
+     * 批量修改图片分类 / 标签(仅管理员;字段为 null 表示不修改)
+     */
+    @Override
+    public int batchEditPictures(List<Long> ids, String category, List<String> tags, User loginUser) {
+        ThrowUtils.throwIf(loginUser == null, ErrorCode.NO_AUTH_ERROR);
+        ThrowUtils.throwIf(!userService.isAdmin(loginUser), ErrorCode.NO_AUTH_ERROR);
+        ThrowUtils.throwIf(CollUtil.isEmpty(ids), ErrorCode.PARAMS_ERROR, "请选择要修改的图片");
+        ThrowUtils.throwIf(ids.size() > MAX_BATCH_SIZE, ErrorCode.PARAMS_ERROR,
+                "单次最多处理 " + MAX_BATCH_SIZE + " 张图片");
+        ThrowUtils.throwIf(category == null && tags == null, ErrorCode.PARAMS_ERROR, "请至少指定要修改的字段");
+        // 分类为空字符串表示清空分类;非空时必须来自管理员配置的分类列表
+        if (category != null && StrUtil.isNotBlank(category)) {
+            validCategory(category);
+        }
+        if (tags != null && !tags.isEmpty()) {
+            validTags(tags);
+        }
+        List<Picture> pictures = this.listByIds(ids);
+        ThrowUtils.throwIf(CollUtil.isEmpty(pictures), ErrorCode.NOT_FOUND_ERROR, "图片不存在");
+        String categoryToSet = category == null ? null : (StrUtil.isBlank(category) ? null : category.trim());
+        String tagsToSet = tags == null ? null : (tags.isEmpty() ? null : JSONUtil.toJsonStr(tags));
+        int updated = 0;
+        for (Picture picture : pictures) {
+            boolean result = this.lambdaUpdate()
+                    .eq(Picture::getId, picture.getId())
+                    .set(category != null, Picture::getCategory, categoryToSet)
+                    .set(tags != null, Picture::getTags, tagsToSet)
+                    .set(Picture::getEditTime, new Date())
+                    .update();
+            if (result) {
+                updated++;
+            }
+        }
+        return updated;
     }
 
     /**
